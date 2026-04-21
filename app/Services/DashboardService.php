@@ -332,22 +332,43 @@ class DashboardService
 
     /**
      * Get box order statistics.
-     * OPTIMIZED: Minimized queries.
+     * OPTIMIZED: Minimized queries by combining 5 queries into 1 using selectRaw.
      */
     public function getBoxOrderStats(): array
     {
-        $today = Carbon::today();
+        $todayStart = Carbon::today();
+        $todayEnd = Carbon::tomorrow();
         $thisMonth = Carbon::now()->startOfMonth();
+        $now = Carbon::now();
+
+        // Combine 5 separate queries into a single database hit using conditional aggregation
+        // Filter by the widest date boundary or pending status to prevent full table scans
+        $stats = BoxOrder::query()
+            ->where(function ($query) use ($thisMonth) {
+                $query->where('created_at', '>=', $thisMonth)
+                      ->orWhere('status', 'pending');
+            })
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as month_orders,
+                SUM(CASE WHEN created_at >= ? AND status IN ('paid', 'completed') THEN total_price ELSE 0 END) as month_revenue,
+                SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) as today_orders,
+                SUM(CASE WHEN created_at >= ? AND created_at < ? AND status IN ('paid', 'completed') THEN total_price ELSE 0 END) as today_revenue,
+                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_orders
+            ", [
+                $thisMonth,
+                $thisMonth,
+                $todayStart, $todayEnd,
+                $todayStart, $todayEnd
+            ])
+            ->first();
 
         return [
-            'today_orders' => BoxOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => (float)BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
-            'pending_orders' => BoxOrder::where('status', 'pending')->count(),
-            'month_orders' => BoxOrder::where('created_at', '>=', $thisMonth)->count(),
-            'month_revenue' => (float)BoxOrder::where('created_at', '>=', $thisMonth)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
-            'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', Carbon::now())
+            'today_orders' => (int)($stats->today_orders ?? 0),
+            'today_revenue' => (float)($stats->today_revenue ?? 0),
+            'pending_orders' => (int)($stats->pending_orders ?? 0),
+            'month_orders' => (int)($stats->month_orders ?? 0),
+            'month_revenue' => (float)($stats->month_revenue ?? 0),
+            'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', $now)
             ->where('status', '!=', 'cancelled')
             ->orderBy('pickup_datetime')
             ->limit(5)
