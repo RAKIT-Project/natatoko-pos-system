@@ -252,35 +252,38 @@ class DashboardService
 
     /**
      * Get comparison between today and yesterday.
-     * OPTIMIZED: Uses database aggregation.
+     * OPTIMIZED: Uses conditional database aggregation to combine queries.
      */
     public function getSalesComparison(): array
     {
         $today = Carbon::today();
         $yesterday = Carbon::yesterday();
+        $tomorrow = Carbon::tomorrow();
 
-        // Today's sales using database aggregation
-        $todaySessionSales = DailyConsignment::query()
+        // Use conditional aggregation to combine today and yesterday session sales into one query
+        $sessionSales = DailyConsignment::query()
             ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->sum('daily_consignments.subtotal_income');
+            ->where('shop_sessions.opened_at', '>=', $yesterday)
+            ->where('shop_sessions.opened_at', '<', $tomorrow)
+            ->selectRaw("
+                SUM(CASE WHEN shop_sessions.opened_at >= ? THEN daily_consignments.subtotal_income ELSE 0 END) as today_sales,
+                SUM(CASE WHEN shop_sessions.opened_at < ? THEN daily_consignments.subtotal_income ELSE 0 END) as yesterday_sales
+            ", [$today, $today])
+            ->first();
 
-        $todayBoxSales = BoxOrder::whereDate('created_at', $today)
+        // Use conditional aggregation to combine today and yesterday box sales into one query
+        $boxSales = BoxOrder::query()
+            ->where('created_at', '>=', $yesterday)
+            ->where('created_at', '<', $tomorrow)
             ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN total_price ELSE 0 END) as today_sales,
+                SUM(CASE WHEN created_at < ? THEN total_price ELSE 0 END) as yesterday_sales
+            ", [$today, $today])
+            ->first();
 
-        // Yesterday's sales using database aggregation
-        $yesterdaySessionSales = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $yesterday)
-            ->sum('daily_consignments.subtotal_income');
-
-        $yesterdayBoxSales = BoxOrder::whereDate('created_at', $yesterday)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
-
-        $todaySales = (float)$todaySessionSales + (float)$todayBoxSales;
-        $yesterdaySales = (float)$yesterdaySessionSales + (float)$yesterdayBoxSales;
+        $todaySales = (float)($sessionSales->today_sales ?? 0) + (float)($boxSales->today_sales ?? 0);
+        $yesterdaySales = (float)($sessionSales->yesterday_sales ?? 0) + (float)($boxSales->yesterday_sales ?? 0);
 
         // Calculate trend percentage
         $trendPercent = $yesterdaySales > 0
@@ -371,44 +374,50 @@ class DashboardService
 
     /**
      * Get global profit calculation.
-     * OPTIMIZED: Uses database aggregation.
+     * OPTIMIZED: Uses conditional database aggregation to combine queries.
      */
     public function getGlobalProfit(): array
     {
         $today = Carbon::today();
+        $tomorrow = Carbon::tomorrow();
         $thisMonth = Carbon::now()->startOfMonth();
 
-        // Today's profit using aggregation
-        $todaySessionProfit = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
-
-        $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
-
-        // Month's profit using aggregation
-        $monthSessionProfit = DailyConsignment::query()
+        // Use conditional aggregation to combine today and this month session profit into one query
+        $sessionProfit = DailyConsignment::query()
             ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
             ->where('shop_sessions.opened_at', '>=', $thisMonth)
+            ->where('shop_sessions.opened_at', '<', $tomorrow)
             ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
+            ->selectRaw("
+                SUM(CASE WHEN shop_sessions.opened_at >= ? THEN (daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold ELSE 0 END) as today_profit,
+                SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as month_profit
+            ", [$today])
+            ->first();
 
-        $monthBoxProfit = BoxOrder::where('created_at', '>=', $thisMonth)
+        // Use conditional aggregation to combine today and this month box profit into one query
+        $boxProfit = BoxOrder::query()
+            ->where('created_at', '>=', $thisMonth)
+            ->where('created_at', '<', $tomorrow)
             ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN total_price ELSE 0 END) as today_profit,
+                SUM(total_price) as month_profit
+            ", [$today])
+            ->first();
+
+        $todaySessionProfit = (float)($sessionProfit->today_profit ?? 0);
+        $monthSessionProfit = (float)($sessionProfit->month_profit ?? 0);
+
+        $todayBoxProfit = (float)($boxProfit->today_profit ?? 0);
+        $monthBoxProfit = (float)($boxProfit->month_profit ?? 0);
 
         return [
-            'today_profit' => (float)$todaySessionProfit + (float)$todayBoxProfit,
-            'today_session_profit' => (float)$todaySessionProfit,
-            'today_box_profit' => (float)$todayBoxProfit,
-            'month_profit' => (float)$monthSessionProfit + (float)$monthBoxProfit,
-            'month_session_profit' => (float)$monthSessionProfit,
-            'month_box_profit' => (float)$monthBoxProfit,
+            'today_profit' => $todaySessionProfit + $todayBoxProfit,
+            'today_session_profit' => $todaySessionProfit,
+            'today_box_profit' => $todayBoxProfit,
+            'month_profit' => $monthSessionProfit + $monthBoxProfit,
+            'month_session_profit' => $monthSessionProfit,
+            'month_box_profit' => $monthBoxProfit,
         ];
     }
 

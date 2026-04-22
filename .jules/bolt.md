@@ -1,0 +1,3 @@
+## 2026-04-22 - [Optimizing Dashboard Aggregation Queries]
+**Learning:** Combining multiple aggregate queries using `SUM(CASE WHEN ...)` can reduce total database queries effectively. However, when working on `datetime` columns across different database drivers (like testing in SQLite versus production in MySQL), it is critical to use boundary checks (like `>=` and `<`) instead of database-specific functions (like `DATE()`) or `whereDate()`. `whereDate()` can prevent indexes from being used effectively.
+**Action:** Default to boundary queries instead of `whereDate()` when optimizing performance for indexed dates.
