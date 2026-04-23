@@ -258,29 +258,32 @@ class DashboardService
     {
         $today = Carbon::today();
         $yesterday = Carbon::yesterday();
+        $tomorrow = Carbon::tomorrow();
 
-        // Today's sales using database aggregation
-        $todaySessionSales = DailyConsignment::query()
+        $todayFormatted = $today->format('Y-m-d H:i:s');
+
+        // Bolt: Combined separate SUM queries into a single query using conditional aggregation
+        $sessionSales = DailyConsignment::query()
             ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->sum('daily_consignments.subtotal_income');
+            ->where('shop_sessions.opened_at', '>=', $yesterday)
+            ->where('shop_sessions.opened_at', '<', $tomorrow)
+            ->selectRaw("
+                SUM(CASE WHEN shop_sessions.opened_at >= ? THEN daily_consignments.subtotal_income ELSE 0 END) as today_sales,
+                SUM(CASE WHEN shop_sessions.opened_at < ? THEN daily_consignments.subtotal_income ELSE 0 END) as yesterday_sales
+            ", [$todayFormatted, $todayFormatted])
+            ->first();
 
-        $todayBoxSales = BoxOrder::whereDate('created_at', $today)
+        $boxSales = BoxOrder::where('created_at', '>=', $yesterday)
+            ->where('created_at', '<', $tomorrow)
             ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN total_price ELSE 0 END) as today_sales,
+                SUM(CASE WHEN created_at < ? THEN total_price ELSE 0 END) as yesterday_sales
+            ", [$todayFormatted, $todayFormatted])
+            ->first();
 
-        // Yesterday's sales using database aggregation
-        $yesterdaySessionSales = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $yesterday)
-            ->sum('daily_consignments.subtotal_income');
-
-        $yesterdayBoxSales = BoxOrder::whereDate('created_at', $yesterday)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
-
-        $todaySales = (float)$todaySessionSales + (float)$todayBoxSales;
-        $yesterdaySales = (float)$yesterdaySessionSales + (float)$yesterdayBoxSales;
+        $todaySales = (float)($sessionSales->today_sales ?? 0) + (float)($boxSales->today_sales ?? 0);
+        $yesterdaySales = (float)($sessionSales->yesterday_sales ?? 0) + (float)($boxSales->yesterday_sales ?? 0);
 
         // Calculate trend percentage
         $trendPercent = $yesterdaySales > 0
@@ -338,15 +341,24 @@ class DashboardService
     {
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
+        $todayFormatted = $today->format('Y-m-d H:i:s');
+
+        // Bolt: Combined today and month stat queries into a single query using conditional aggregation
+        $stats = BoxOrder::where('created_at', '>=', $thisMonth)
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as today_orders,
+                SUM(CASE WHEN created_at >= ? AND status IN ('paid', 'completed') THEN total_price ELSE 0 END) as today_revenue,
+                COUNT(id) as month_orders,
+                SUM(CASE WHEN status IN ('paid', 'completed') THEN total_price ELSE 0 END) as month_revenue
+            ", [$todayFormatted, $todayFormatted])
+            ->first();
 
         return [
-            'today_orders' => BoxOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => (float)BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'today_orders' => (int)($stats->today_orders ?? 0),
+            'today_revenue' => (float)($stats->today_revenue ?? 0),
             'pending_orders' => BoxOrder::where('status', 'pending')->count(),
-            'month_orders' => BoxOrder::where('created_at', '>=', $thisMonth)->count(),
-            'month_revenue' => (float)BoxOrder::where('created_at', '>=', $thisMonth)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'month_orders' => (int)($stats->month_orders ?? 0),
+            'month_revenue' => (float)($stats->month_revenue ?? 0),
             'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', Carbon::now())
             ->where('status', '!=', 'cancelled')
             ->orderBy('pickup_datetime')
@@ -377,30 +389,32 @@ class DashboardService
     {
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
+        $todayFormatted = $today->format('Y-m-d H:i:s');
 
-        // Today's profit using aggregation
-        $todaySessionProfit = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
-
-        $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
-
-        // Month's profit using aggregation
-        $monthSessionProfit = DailyConsignment::query()
+        // Bolt: Combined today and month profit queries into a single query using conditional aggregation
+        $sessionProfit = DailyConsignment::query()
             ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
             ->where('shop_sessions.opened_at', '>=', $thisMonth)
             ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
+            ->selectRaw("
+                SUM(CASE WHEN shop_sessions.opened_at >= ? THEN (daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold ELSE 0 END) as today_profit,
+                SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as month_profit
+            ", [$todayFormatted])
+            ->first();
 
-        $monthBoxProfit = BoxOrder::where('created_at', '>=', $thisMonth)
+        $boxProfit = BoxOrder::where('created_at', '>=', $thisMonth)
             ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? THEN total_price ELSE 0 END) as today_profit,
+                SUM(total_price) as month_profit
+            ", [$todayFormatted])
+            ->first();
+
+        $todaySessionProfit = $sessionProfit->today_profit ?? 0;
+        $monthSessionProfit = $sessionProfit->month_profit ?? 0;
+
+        $todayBoxProfit = $boxProfit->today_profit ?? 0;
+        $monthBoxProfit = $boxProfit->month_profit ?? 0;
 
         return [
             'today_profit' => (float)$todaySessionProfit + (float)$todayBoxProfit,

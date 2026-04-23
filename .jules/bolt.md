@@ -1,0 +1,3 @@
+## 2025-04-23 - [Optimizing Multiple Aggregate Queries]
+**Learning:** [When calculating multiple statistics over identical or overlapping date ranges (like today's profit vs month's profit), executing separate `SUM` and `COUNT` queries is redundant and slower. By using `CASE WHEN` conditional aggregations inside a single `selectRaw` clause, multiple metrics can be evaluated simultaneously.]
+**Action:** [Always combine multiple aggregate queries on the same table that vary only by simple `WHERE` constraints into a single query using conditional aggregations, ensuring that a base `WHERE` clause is applied to restrict the scanned rows to the widest required boundary.]
