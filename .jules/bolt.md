@@ -1,0 +1,3 @@
+## 2024-04-26 - Memoization in Service Layers
+**Learning:** In highly aggregated service classes (like `DashboardService`), multiple public methods are often called consecutively by the controller (`DashboardController`). Without request-scoped memoization, identical large aggregate queries (e.g. `sum(total_price)`) are executed multiple times within the same request lifecycle.
+**Action:** When optimizing performance in controller-heavy views, inspect the service layer for duplicate query executions and introduce private memoized properties to cache the result per request lifecycle, reducing database load.
