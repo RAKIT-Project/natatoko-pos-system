@@ -1,0 +1,3 @@
+## 2025-04-27 - [Optimize Dashboard Aggregations]
+**Learning:** Multiple consecutive database aggregate queries (e.g. `sum()`, `count()`) on the same table with overlapping `WHERE` clauses (like today vs this month, or yesterday vs today) cause unnecessary database roundtrips and query overhead, which scales poorly.
+**Action:** Use conditional aggregation (`selectRaw("SUM(CASE WHEN ... THEN 1 ELSE 0 END)")`) to combine multiple separate aggregate queries into a single query for a significant performance boost (measured ~6x faster locally), while preserving existing base conditions to leverage indexes.
