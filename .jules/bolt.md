@@ -1,0 +1,3 @@
+## 2025-01-01 - Avoid duplicate aggregate queries using request-scoped memoization
+**Learning:** In scenarios where multiple independent service methods calculate daily aggregates (like revenue or profit) for a dashboard view, querying the database multiple times for the exact same daily data creates severe N+1-like performance bottlenecks.
+**Action:** When working with service layers that handle multiple dashboard components, always introduce request-scoped memoization via private variables to eagerly load the target models for the active date. Then use Laravel Collections (`->sum()`) on this cached data across all methods rather than repeating SQL aggregates.

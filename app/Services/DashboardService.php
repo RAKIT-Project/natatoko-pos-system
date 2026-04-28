@@ -12,6 +12,54 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
+    private ?Collection $memoizedTodaySessions = null;
+    private ?Collection $memoizedTodayBoxOrders = null;
+    private ?string $memoizedDate = null;
+
+    /**
+     * Get eagerly loaded shop sessions for a specific date (memoized).
+     */
+    private function getEagerLoadedSessions(Carbon $date): Collection
+    {
+        $dateStr = $date->format('Y-m-d');
+        if ($this->memoizedDate === $dateStr && $this->memoizedTodaySessions !== null) {
+            return $this->memoizedTodaySessions;
+        }
+
+        $sessions = ShopSession::whereDate('opened_at', $dateStr)
+            ->with(['user', 'consignments'])
+            ->get();
+
+        if ($date->isToday()) {
+            $this->memoizedDate = $dateStr;
+            $this->memoizedTodaySessions = $sessions;
+        }
+
+        return $sessions;
+    }
+
+    /**
+     * Get eagerly loaded box orders for a specific date (memoized).
+     */
+    private function getEagerLoadedBoxOrders(Carbon $date): Collection
+    {
+        $dateStr = $date->format('Y-m-d');
+        if ($this->memoizedDate === $dateStr && $this->memoizedTodayBoxOrders !== null) {
+            return $this->memoizedTodayBoxOrders;
+        }
+
+        $orders = BoxOrder::whereDate('created_at', $dateStr)
+            ->whereIn('status', ['paid', 'completed'])
+            ->get();
+
+        if ($date->isToday()) {
+            $this->memoizedDate = $dateStr;
+            $this->memoizedTodayBoxOrders = $orders;
+        }
+
+        return $orders;
+    }
+
     /**
      * Get database-specific date format expression.
      */
@@ -237,9 +285,8 @@ class DashboardService
 
         // 2. Fetch Today's Data Real-time (if range includes today)
         if ($endDate->gte($today) && $startDate->lte($today)) {
-            $todayRevenue = BoxOrder::whereDate('created_at', $today)
-                ->whereIn('status', ['paid', 'completed'])
-                ->sum('total_price');
+            $todayBoxOrders = $this->getEagerLoadedBoxOrders($today);
+            $todayRevenue = $todayBoxOrders->sum('total_price');
 
             $key = ($groupBy === 'date') ? $today->format('Y-m-d') : $today->format('Y-m');
 
@@ -259,15 +306,12 @@ class DashboardService
         $today = Carbon::today();
         $yesterday = Carbon::yesterday();
 
-        // Today's sales using database aggregation
-        $todaySessionSales = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->sum('daily_consignments.subtotal_income');
+        // Today's sales using memoized models
+        $todaySessions = $this->getEagerLoadedSessions($today);
+        $todaySessionSales = $todaySessions->sum(fn($s) => $s->consignments->sum('subtotal_income'));
 
-        $todayBoxSales = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        $todayBoxOrders = $this->getEagerLoadedBoxOrders($today);
+        $todayBoxSales = $todayBoxOrders->sum('total_price');
 
         // Yesterday's sales using database aggregation
         $yesterdaySessionSales = DailyConsignment::query()
@@ -303,13 +347,8 @@ class DashboardService
     {
         $date = $date ?Carbon::parse($date) : Carbon::today();
 
-        $sessions = ShopSession::whereDate('opened_at', $date)
-            ->with(['user', 'consignments'])
-            ->get();
-
-        $boxOrders = BoxOrder::whereDate('created_at', $date)
-            ->whereIn('status', ['paid', 'completed'])
-            ->get();
+        $sessions = $this->getEagerLoadedSessions($date);
+        $boxOrders = $this->getEagerLoadedBoxOrders($date);
 
         // Use pre-loaded data for calculations
         $sessionRevenue = $sessions->sum(fn($s) => $s->consignments->sum('subtotal_income'));
@@ -339,14 +378,26 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
+        $todayBoxOrders = $this->getEagerLoadedBoxOrders($today);
+
+        // Note: today_orders traditionally includes all orders today, not just paid/completed.
+        // However, looking at the logic, we still need to query for total count if we need pending included.
+        // Let's do a single query for month stats that conditionally includes today's count.
+
+        $statsQuery = BoxOrder::where('created_at', '>=', $thisMonth)
+            ->selectRaw('
+                COUNT(id) as month_orders,
+                SUM(CASE WHEN status IN (\'paid\', \'completed\') THEN total_price ELSE 0 END) as month_revenue,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as today_orders
+            ', [$today->format('Y-m-d H:i:s')])
+            ->first();
+
         return [
-            'today_orders' => BoxOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => (float)BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'today_orders' => (int) ($statsQuery->today_orders ?? 0),
+            'today_revenue' => (float) $todayBoxOrders->sum('total_price'),
             'pending_orders' => BoxOrder::where('status', 'pending')->count(),
-            'month_orders' => BoxOrder::where('created_at', '>=', $thisMonth)->count(),
-            'month_revenue' => (float)BoxOrder::where('created_at', '>=', $thisMonth)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'month_orders' => (int) ($statsQuery->month_orders ?? 0),
+            'month_revenue' => (float) ($statsQuery->month_revenue ?? 0),
             'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', Carbon::now())
             ->where('status', '!=', 'cancelled')
             ->orderBy('pickup_datetime')
@@ -378,17 +429,15 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
-        // Today's profit using aggregation
-        $todaySessionProfit = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
+        // Today's profit using memoized models
+        $todaySessions = $this->getEagerLoadedSessions($today);
+        // Only include closed sessions for profit calculation matching the original query logic
+        $todaySessionProfit = $todaySessions->where('status', 'closed')->sum(function ($s) {
+            return $s->consignments->sum(fn($c) => ($c->selling_price - $c->base_price) * $c->qty_sold);
+        });
 
-        $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        $todayBoxOrders = $this->getEagerLoadedBoxOrders($today);
+        $todayBoxProfit = $todayBoxOrders->sum('total_price');
 
         // Month's profit using aggregation
         $monthSessionProfit = DailyConsignment::query()
