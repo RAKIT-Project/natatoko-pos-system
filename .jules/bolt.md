@@ -1,0 +1,3 @@
+## 2026-04-30 - [Request-Scoped Memoization for Aggregates]
+**Learning:** The dashboard controller was executing multiple redundant database aggregation queries for the exact same daily data across different methods. This caused N+1-like performance bloat even when individual queries were single SQL aggregates.
+**Action:** Implement request-scoped memoization caching in the Service layer (using private instance properties) to load target models into memory once, then use Laravel Collection methods (`->sum()`, `->filter()`) on the cached data for subsequent aggregations within the same request lifecycle.
