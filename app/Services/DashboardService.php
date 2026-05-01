@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
+    /** @var Collection|null */
+    private ?Collection $todaySessionsCache = null;
+
+    /** @var Collection|null */
+    private ?Collection $todayBoxOrdersCache = null;
+
     /**
      * Get database-specific date format expression.
      */
@@ -237,9 +243,13 @@ class DashboardService
 
         // 2. Fetch Today's Data Real-time (if range includes today)
         if ($endDate->gte($today) && $startDate->lte($today)) {
-            $todayRevenue = BoxOrder::whereDate('created_at', $today)
-                ->whereIn('status', ['paid', 'completed'])
-                ->sum('total_price');
+            if ($this->todayBoxOrdersCache !== null) {
+                $todayRevenue = $this->todayBoxOrdersCache->sum('total_price');
+            } else {
+                $todayRevenue = BoxOrder::whereDate('created_at', $today)
+                    ->whereIn('status', ['paid', 'completed'])
+                    ->sum('total_price');
+            }
 
             $key = ($groupBy === 'date') ? $today->format('Y-m-d') : $today->format('Y-m');
 
@@ -259,15 +269,23 @@ class DashboardService
         $today = Carbon::today();
         $yesterday = Carbon::yesterday();
 
-        // Today's sales using database aggregation
-        $todaySessionSales = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->sum('daily_consignments.subtotal_income');
+        // Today's sales using database aggregation (or cache if available)
+        if ($this->todaySessionsCache !== null) {
+            $todaySessionSales = $this->todaySessionsCache->sum(fn($s) => $s->consignments->sum('subtotal_income'));
+        } else {
+            $todaySessionSales = DailyConsignment::query()
+                ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
+                ->whereDate('shop_sessions.opened_at', $today)
+                ->sum('daily_consignments.subtotal_income');
+        }
 
-        $todayBoxSales = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        if ($this->todayBoxOrdersCache !== null) {
+            $todayBoxSales = $this->todayBoxOrdersCache->sum('total_price');
+        } else {
+            $todayBoxSales = BoxOrder::whereDate('created_at', $today)
+                ->whereIn('status', ['paid', 'completed'])
+                ->sum('total_price');
+        }
 
         // Yesterday's sales using database aggregation
         $yesterdaySessionSales = DailyConsignment::query()
@@ -302,14 +320,29 @@ class DashboardService
     public function getDailySummary(string $date = null): array
     {
         $date = $date ?Carbon::parse($date) : Carbon::today();
+        $isToday = $date->isToday();
 
-        $sessions = ShopSession::whereDate('opened_at', $date)
-            ->with(['user', 'consignments'])
-            ->get();
+        if ($isToday && $this->todaySessionsCache !== null) {
+            $sessions = $this->todaySessionsCache;
+        } else {
+            $sessions = ShopSession::whereDate('opened_at', $date)
+                ->with(['user', 'consignments'])
+                ->get();
+            if ($isToday) {
+                $this->todaySessionsCache = $sessions;
+            }
+        }
 
-        $boxOrders = BoxOrder::whereDate('created_at', $date)
-            ->whereIn('status', ['paid', 'completed'])
-            ->get();
+        if ($isToday && $this->todayBoxOrdersCache !== null) {
+            $boxOrders = $this->todayBoxOrdersCache;
+        } else {
+            $boxOrders = BoxOrder::whereDate('created_at', $date)
+                ->whereIn('status', ['paid', 'completed'])
+                ->get();
+            if ($isToday) {
+                $this->todayBoxOrdersCache = $boxOrders;
+            }
+        }
 
         // Use pre-loaded data for calculations
         $sessionRevenue = $sessions->sum(fn($s) => $s->consignments->sum('subtotal_income'));
@@ -339,10 +372,13 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
+        $todayRevenue = $this->todayBoxOrdersCache !== null
+            ? $this->todayBoxOrdersCache->sum('total_price')
+            : BoxOrder::whereDate('created_at', $today)->whereIn('status', ['paid', 'completed'])->sum('total_price');
+
         return [
             'today_orders' => BoxOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => (float)BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'today_revenue' => (float)$todayRevenue,
             'pending_orders' => BoxOrder::where('status', 'pending')->count(),
             'month_orders' => BoxOrder::where('created_at', '>=', $thisMonth)->count(),
             'month_revenue' => (float)BoxOrder::where('created_at', '>=', $thisMonth)
@@ -378,17 +414,29 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
-        // Today's profit using aggregation
-        $todaySessionProfit = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
+        // Today's profit using aggregation (or cache if available)
+        if ($this->todaySessionsCache !== null) {
+            $todaySessionProfit = $this->todaySessionsCache->sum(function ($s) {
+                return $s->status === 'closed'
+                    ? $s->consignments->sum(fn($c) => ($c->selling_price - $c->base_price) * $c->qty_sold)
+                    : 0;
+            });
+        } else {
+            $todaySessionProfit = DailyConsignment::query()
+                ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
+                ->whereDate('shop_sessions.opened_at', $today)
+                ->where('shop_sessions.status', 'closed')
+                ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
+                ->value('profit') ?? 0;
+        }
 
-        $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        if ($this->todayBoxOrdersCache !== null) {
+            $todayBoxProfit = $this->todayBoxOrdersCache->sum('total_price');
+        } else {
+            $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
+                ->whereIn('status', ['paid', 'completed'])
+                ->sum('total_price');
+        }
 
         // Month's profit using aggregation
         $monthSessionProfit = DailyConsignment::query()
