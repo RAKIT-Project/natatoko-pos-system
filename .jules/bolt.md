@@ -1,0 +1,3 @@
+## 2024-05-02 - Dashboard Service Aggregation Optimization
+**Learning:** In a Laravel application handling analytical dashboards, calculating various metrics (today's stats, yesterday's stats, monthly stats) by issuing multiple separate aggregated queries (`sum()`, `count()`) on the same table can cause significant database overhead due to query volume.
+**Action:** Consolidate multiple aggregate queries on the same table over a date range into a single query using conditional aggregation (`selectRaw("SUM(CASE WHEN ... THEN ... ELSE 0 END)")`). This reduces roundtrips and optimizes database execution. Also, use date boundary checks (`created_at >= ? AND created_at < ?`) instead of `whereDate()` for better cross-database compatibility and index utilization.
