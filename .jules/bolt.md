@@ -1,0 +1,3 @@
+## 2026-05-03 - SQLite DATE() vs date() compatibility with ->first()
+**Learning:** When using conditional aggregation (`SUM(CASE WHEN ...)`) with date functions in Laravel's `selectRaw()` alongside `->value()` or `->pluck()` in SQLite, casting issues can cause numeric results to return as 0 incorrectly. The underlying SQL query works correctly, but Eloquent's value extraction misinterprets it. Using `->first()` instead of `->value()` correctly retrieves the calculated fields.
+**Action:** Always prefer retrieving full rows via `->first()` and accessing attributes manually (e.g., `$result->today_profit`) when running complex aggregate queries with raw SQL to prevent silent casting failures.
