@@ -19,20 +19,20 @@ class ActivityLogController extends Controller
             ->latest()
             ->paginate(50)
             ->through(function ($log) {
-            return [
-            'id' => $log->id,
-            'user' => $log->user ? $log->user->name : 'Sistem', // Handle deleted users or system events
-            'action' => $log->action,
-            'description' => $log->description,
-            'properties' => $log->properties,
-            'ip_address' => $log->ip_address,
-            'created_at' => $log->created_at->format('Y-m-d H:i:s'),
-            'human_time' => $log->created_at->diffForHumans(),
-            ];
-        });
+                return [
+                    'id' => $log->id,
+                    'user' => $log->user ? $log->user->name : 'Sistem', // Handle deleted users or system events
+                    'action' => $log->action,
+                    'description' => $log->description,
+                    'properties' => $log->properties,
+                    'ip_address' => $log->ip_address,
+                    'created_at' => $log->created_at->format('Y-m-d H:i:s'),
+                    'human_time' => $log->created_at->diffForHumans(),
+                ];
+            });
 
         return Inertia::render('Admin/ActivityLogs/Index', [
-            'logs' => $logs
+            'logs' => $logs,
         ]);
     }
 }

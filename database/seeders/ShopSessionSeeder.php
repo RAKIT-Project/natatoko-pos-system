@@ -26,6 +26,7 @@ class ShopSessionSeeder extends Seeder
 
         if ($partners->isEmpty()) {
             $this->command->warn('Skipping ShopSessionSeeder: No partners found.');
+
             return;
         }
 
@@ -52,8 +53,9 @@ class ShopSessionSeeder extends Seeder
             $selectedPartners = $partners->random(rand(3, 5));
 
             foreach ($selectedPartners as $partner) {
-                if ($partner->productTemplates->isEmpty())
+                if ($partner->productTemplates->isEmpty()) {
                     continue;
+                }
 
                 $products = $partner->productTemplates->random(min(rand(2, 4), $partner->productTemplates->count()));
 
@@ -61,8 +63,8 @@ class ShopSessionSeeder extends Seeder
                     $qtyInitial = rand(15, 40);
                     $qtySold = rand(8, $qtyInitial);
                     $qtyRemaining = $qtyInitial - $qtySold;
-                    $basePrice = (float)$product->base_price;
-                    $sellingPrice = (float)$product->default_selling_price;
+                    $basePrice = (float) $product->base_price;
+                    $sellingPrice = (float) $product->default_selling_price;
                     $subtotalIncome = $qtySold * $sellingPrice;
 
                     DailyConsignment::create([
@@ -92,14 +94,14 @@ class ShopSessionSeeder extends Seeder
                 'closing_cash_system' => $expectedCash,
                 'closing_cash_actual' => $actualCash,
                 'notes' => sprintf(
-                "Total Pendapatan: Rp %s\nTotal Profit: Rp %s\nKas Awal: Rp %s\nKas Akhir Sistem: Rp %s\nKas Akhir Aktual: Rp %s\nSelisih: Rp %s",
-                number_format($totalIncome, 0, ',', '.'),
-                number_format($totalProfit, 0, ',', '.'),
-                number_format($openingCash, 0, ',', '.'),
-                number_format($expectedCash, 0, ',', '.'),
-                number_format($actualCash, 0, ',', '.'),
-                number_format($variance, 0, ',', '.')
-            ),
+                    "Total Pendapatan: Rp %s\nTotal Profit: Rp %s\nKas Awal: Rp %s\nKas Akhir Sistem: Rp %s\nKas Akhir Aktual: Rp %s\nSelisih: Rp %s",
+                    number_format($totalIncome, 0, ',', '.'),
+                    number_format($totalProfit, 0, ',', '.'),
+                    number_format($openingCash, 0, ',', '.'),
+                    number_format($expectedCash, 0, ',', '.'),
+                    number_format($actualCash, 0, ',', '.'),
+                    number_format($variance, 0, ',', '.')
+                ),
             ]);
         }
 
@@ -116,8 +118,9 @@ class ShopSessionSeeder extends Seeder
         // Add some initial consignment items for today's open session
         $selectedPartners = $partners->random(min(4, $partners->count()));
         foreach ($selectedPartners as $partner) {
-            if ($partner->productTemplates->isEmpty())
+            if ($partner->productTemplates->isEmpty()) {
                 continue;
+            }
 
             $products = $partner->productTemplates->random(min(rand(2, 3), $partner->productTemplates->count()));
 

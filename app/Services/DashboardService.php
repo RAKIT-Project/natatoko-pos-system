@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\BoxOrder;
+use App\Models\BoxTemplate;
 use App\Models\DailyConsignment;
+use App\Models\Partner;
 use App\Models\ShopSession;
+use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Eloquent\Collection;
@@ -12,6 +15,11 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
+    /**
+     * Memoized daily summaries to prevent redundant queries
+     */
+    private array $memoizedDailySummary = [];
+
     /**
      * Get database-specific date format expression.
      */
@@ -30,18 +38,18 @@ class DashboardService
 
     /**
      * Centralized sales trend method with dynamic date filtering.
-     * 
-     * @param string $range 'daily' | 'weekly' | 'monthly'
+     *
+     * @param  string  $range  'daily' | 'weekly' | 'monthly'
      * @return array Chart data with zero-filled dates
      */
     public function getSalesTrend(string $range = 'daily'): array
     {
         return match ($range) {
-                'daily' => $this->getDailyTrend(),
-                'weekly' => $this->getWeeklyTrend(),
-                'monthly' => $this->getMonthlyTrend(),
-                default => $this->getDailyTrend(),
-            };
+            'daily' => $this->getDailyTrend(),
+            'weekly' => $this->getWeeklyTrend(),
+            'monthly' => $this->getMonthlyTrend(),
+            default => $this->getDailyTrend(),
+        };
     }
 
     /**
@@ -112,10 +120,10 @@ class DashboardService
             $data[] = [
                 'label' => "Minggu {$weekNumber}",
                 'full_date' => $weekStart->format('Y-m-d'),
-                'date_range' => $weekStart->format('d M') . ' - ' . $weekEnd->format('d M'),
-                'revenue' => (float)$sessionAmount + (float)$boxAmount,
-                'session_revenue' => (float)$sessionAmount,
-                'box_revenue' => (float)$boxAmount,
+                'date_range' => $weekStart->format('d M').' - '.$weekEnd->format('d M'),
+                'revenue' => (float) $sessionAmount + (float) $boxAmount,
+                'session_revenue' => (float) $sessionAmount,
+                'box_revenue' => (float) $boxAmount,
             ];
         }
 
@@ -166,9 +174,9 @@ class DashboardService
             $data[] = [
                 'label' => $month->translatedFormat('M'),
                 'full_date' => $key,
-                'revenue' => (float)$sessionAmount + (float)$boxAmount,
-                'session_revenue' => (float)$sessionAmount,
-                'box_revenue' => (float)$boxAmount,
+                'revenue' => (float) $sessionAmount + (float) $boxAmount,
+                'session_revenue' => (float) $sessionAmount,
+                'box_revenue' => (float) $boxAmount,
             ];
         }
 
@@ -222,8 +230,7 @@ class DashboardService
 
             if ($groupBy === 'date') {
                 $results = $query->pluck('total_revenue', 'date')->toArray();
-            }
-            else {
+            } else {
                 // Group by Month or Year based on formatting
                 $format = ($groupBy === 'month') ? '%Y-%m' : '%Y-%m-%d';
                 $dateFormatExpr = $this->getDateFormat('date', $format);
@@ -259,15 +266,10 @@ class DashboardService
         $today = Carbon::today();
         $yesterday = Carbon::yesterday();
 
-        // Today's sales using database aggregation
-        $todaySessionSales = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->sum('daily_consignments.subtotal_income');
-
-        $todayBoxSales = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        // Use memoized summary for today
+        $todaySummary = $this->getDailySummary($today->toDateString());
+        $todaySessionSales = $todaySummary['session_revenue'];
+        $todayBoxSales = $todaySummary['box_revenue'];
 
         // Yesterday's sales using database aggregation
         $yesterdaySessionSales = DailyConsignment::query()
@@ -279,8 +281,8 @@ class DashboardService
             ->whereIn('status', ['paid', 'completed'])
             ->sum('total_price');
 
-        $todaySales = (float)$todaySessionSales + (float)$todayBoxSales;
-        $yesterdaySales = (float)$yesterdaySessionSales + (float)$yesterdayBoxSales;
+        $todaySales = (float) $todaySessionSales + (float) $todayBoxSales;
+        $yesterdaySales = (float) $yesterdaySessionSales + (float) $yesterdayBoxSales;
 
         // Calculate trend percentage
         $trendPercent = $yesterdaySales > 0
@@ -299,35 +301,46 @@ class DashboardService
      * Get daily summary for a specific date.
      * Uses eager loading to prevent N+1.
      */
-    public function getDailySummary(string $date = null): array
+    public function getDailySummary(?string $date = null): array
     {
-        $date = $date ?Carbon::parse($date) : Carbon::today();
+        $dateObj = $date ? Carbon::parse($date) : Carbon::today();
+        $dateKey = $dateObj->format('Y-m-d');
 
-        $sessions = ShopSession::whereDate('opened_at', $date)
+        if (isset($this->memoizedDailySummary[$dateKey])) {
+            return $this->memoizedDailySummary[$dateKey];
+        }
+
+        $sessions = ShopSession::whereDate('opened_at', $dateObj)
             ->with(['user', 'consignments'])
             ->get();
 
-        $boxOrders = BoxOrder::whereDate('created_at', $date)
+        $allBoxOrders = BoxOrder::whereDate('created_at', $dateObj)->get();
+        $paidBoxOrders = $allBoxOrders
             ->whereIn('status', ['paid', 'completed'])
-            ->get();
+            ->values();
 
         // Use pre-loaded data for calculations
-        $sessionRevenue = $sessions->sum(fn($s) => $s->consignments->sum('subtotal_income'));
+        $sessionRevenue = $sessions->sum(fn ($s) => $s->consignments->sum('subtotal_income'));
         $sessionProfit = $sessions->sum(function ($s) {
-            return $s->consignments->sum(fn($c) => ($c->selling_price - $c->base_price) * $c->qty_sold);
+            return $s->consignments->sum(fn ($c) => ($c->selling_price - $c->base_price) * $c->qty_sold);
         });
-        $boxRevenue = $boxOrders->sum('total_price');
+        $boxRevenue = $paidBoxOrders->sum('total_price');
 
-        return [
-            'date' => $date->format('Y-m-d'),
+        $result = [
+            'date' => $dateObj->format('Y-m-d'),
             'total_sessions' => $sessions->count(),
-            'total_revenue' => (float)$sessionRevenue + (float)$boxRevenue,
-            'session_revenue' => (float)$sessionRevenue,
-            'box_revenue' => (float)$boxRevenue,
-            'total_profit' => (float)$sessionProfit + (float)$boxRevenue,
-            'total_items_sold' => $sessions->sum(fn($s) => $s->consignments->sum('qty_sold')),
+            'total_revenue' => (float) $sessionRevenue + (float) $boxRevenue,
+            'session_revenue' => (float) $sessionRevenue,
+            'box_revenue' => (float) $boxRevenue,
+            'total_profit' => (float) $sessionProfit + (float) $boxRevenue,
+            'total_items_sold' => $sessions->sum(fn ($s) => $s->consignments->sum('qty_sold')),
             'sessions' => $sessions,
+            'all_box_orders_count' => $allBoxOrders->count(),
         ];
+
+        $this->memoizedDailySummary[$dateKey] = $result;
+
+        return $result;
     }
 
     /**
@@ -339,20 +352,21 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
+        $todaySummary = $this->getDailySummary($today->toDateString());
+
         return [
-            'today_orders' => BoxOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => (float)BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'today_orders' => $todaySummary['all_box_orders_count'],
+            'today_revenue' => $todaySummary['box_revenue'],
             'pending_orders' => BoxOrder::where('status', 'pending')->count(),
             'month_orders' => BoxOrder::where('created_at', '>=', $thisMonth)->count(),
-            'month_revenue' => (float)BoxOrder::where('created_at', '>=', $thisMonth)
-            ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'month_revenue' => (float) BoxOrder::where('created_at', '>=', $thisMonth)
+                ->whereIn('status', ['paid', 'completed'])->sum('total_price'),
             'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', Carbon::now())
-            ->where('status', '!=', 'cancelled')
-            ->orderBy('pickup_datetime')
-            ->limit(5)
-            ->with('template')
-            ->get(),
+                ->where('status', '!=', 'cancelled')
+                ->orderBy('pickup_datetime')
+                ->limit(5)
+                ->with('template')
+                ->get(),
         ];
     }
 
@@ -362,10 +376,10 @@ class DashboardService
     public function getQuickStats(): array
     {
         return [
-            'total_partners' => \App\Models\Partner::where('is_active', true)->count(),
-            'total_employees' => \App\Models\User::count(),
+            'total_partners' => Partner::where('is_active', true)->count(),
+            'total_employees' => User::count(),
             'active_sessions' => ShopSession::where('status', 'open')->count(),
-            'total_box_templates' => \App\Models\BoxTemplate::where('is_active', true)->count(),
+            'total_box_templates' => BoxTemplate::where('is_active', true)->count(),
         ];
     }
 
@@ -378,17 +392,15 @@ class DashboardService
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
 
-        // Today's profit using aggregation
-        $todaySessionProfit = DailyConsignment::query()
-            ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
-            ->whereDate('shop_sessions.opened_at', $today)
-            ->where('shop_sessions.status', 'closed')
-            ->selectRaw('SUM((daily_consignments.selling_price - daily_consignments.base_price) * daily_consignments.qty_sold) as profit')
-            ->value('profit') ?? 0;
+        $todaySummary = $this->getDailySummary($today->toDateString());
 
-        $todayBoxProfit = BoxOrder::whereDate('created_at', $today)
-            ->whereIn('status', ['paid', 'completed'])
-            ->sum('total_price');
+        $todaySessionProfit = $todaySummary['sessions']
+            ->where('status', 'closed')
+            ->sum(function ($s) {
+                return $s->consignments->sum(fn ($c) => ($c->selling_price - $c->base_price) * $c->qty_sold);
+            });
+
+        $todayBoxProfit = $todaySummary['box_revenue'];
 
         // Month's profit using aggregation
         $monthSessionProfit = DailyConsignment::query()
@@ -403,12 +415,12 @@ class DashboardService
             ->sum('total_price');
 
         return [
-            'today_profit' => (float)$todaySessionProfit + (float)$todayBoxProfit,
-            'today_session_profit' => (float)$todaySessionProfit,
-            'today_box_profit' => (float)$todayBoxProfit,
-            'month_profit' => (float)$monthSessionProfit + (float)$monthBoxProfit,
-            'month_session_profit' => (float)$monthSessionProfit,
-            'month_box_profit' => (float)$monthBoxProfit,
+            'today_profit' => (float) $todaySessionProfit + (float) $todayBoxProfit,
+            'today_session_profit' => (float) $todaySessionProfit,
+            'today_box_profit' => (float) $todayBoxProfit,
+            'month_profit' => (float) $monthSessionProfit + (float) $monthBoxProfit,
+            'month_session_profit' => (float) $monthSessionProfit,
+            'month_box_profit' => (float) $monthBoxProfit,
         ];
     }
 

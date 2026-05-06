@@ -1,8 +1,10 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Core & Admin - Manajemen partner konsinyasi
  */
+
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
@@ -11,11 +13,11 @@ use App\Models\ProductTemplate;
 use App\Services\AdminDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
 
 class PartnerController extends Controller implements HasMiddleware
 {
@@ -74,7 +76,7 @@ class PartnerController extends Controller implements HasMiddleware
                 'is_active' => $validated['is_active'] ?? true,
             ]);
 
-            if (!empty($validated['product_templates'])) {
+            if (! empty($validated['product_templates'])) {
                 foreach ($validated['product_templates'] as $template) {
                     $partner->productTemplates()->create([
                         'name' => $template['name'],
@@ -139,16 +141,15 @@ class PartnerController extends Controller implements HasMiddleware
 
             // Update or create templates
             foreach ($validated['product_templates'] ?? [] as $templateData) {
-                if (!empty($templateData['id'])) {
+                if (! empty($templateData['id'])) {
                     ProductTemplate::where('id', $templateData['id'])
                         ->where('partner_id', $partner->id)
                         ->update([
-                        'name' => $templateData['name'],
-                        'base_price' => $templateData['base_price'],
-                        'default_selling_price' => $templateData['default_selling_price'],
-                    ]);
-                }
-                else {
+                            'name' => $templateData['name'],
+                            'base_price' => $templateData['base_price'],
+                            'default_selling_price' => $templateData['default_selling_price'],
+                        ]);
+                } else {
                     $partner->productTemplates()->create([
                         'name' => $templateData['name'],
                         'base_price' => $templateData['base_price'],
