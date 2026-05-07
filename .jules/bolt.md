@@ -1,0 +1,3 @@
+## 2025-05-19 - [Laravel Request-Scoped Memoization for Aggregates]
+**Learning:** Using request-scoped memoization via instance properties in Laravel Services significantly reduces database queries when identical aggregate queries are performed multiple times within a single request lifecycle (e.g., in a dashboard combining various data views).
+**Action:** Identify repeated aggregate operations across different service methods called in the same controller action. Create private methods to perform the query, store the result in a nullable class property, and return the property if already populated, preventing redundant database execution.
