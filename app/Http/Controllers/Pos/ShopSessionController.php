@@ -1,12 +1,15 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Open Shop - Controller untuk manajemen sesi toko
  */
+
 namespace App\Http\Controllers\Pos;
 
 use App\Http\Controllers\Controller;
 use App\Models\ShopSession;
+use App\Models\User;
 use App\Services\ConsignmentService;
 use App\Services\ReportService;
 use App\Services\ShopSessionService;
@@ -21,16 +24,14 @@ class ShopSessionController extends Controller
         protected ShopSessionService $shopSessionService,
         protected ConsignmentService $consignmentService,
         protected ReportService $reportService
-        )
-    {
-    }
+    ) {}
 
     /**
      * Show form to open a new shop session.
      */
     public function create(): Response
     {
-        $user = \App\Models\User::first();
+        $user = User::first();
         $hasActiveSession = $this->shopSessionService->hasActiveSession($user);
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
@@ -59,15 +60,14 @@ class ShopSessionController extends Controller
 
         try {
             $session = $this->shopSessionService->startSession(
-                \App\Models\User::first(),
-                (float)$validated['opening_cash']
+                User::first(),
+                (float) $validated['opening_cash']
             );
 
             return redirect()
                 ->route('pos.consignment.index')
                 ->with('success', 'Sesi toko berhasil dibuka.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -79,10 +79,10 @@ class ShopSessionController extends Controller
      */
     public function showClose(): Response
     {
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
-        if (!$activeSession) {
+        if (! $activeSession) {
             return Inertia::render('Pos/CloseShop', [
                 'hasSession' => false,
                 'currentSession' => null,
@@ -96,13 +96,13 @@ class ShopSessionController extends Controller
 
         $consignments = $activeSession->consignments->map(function ($item) {
             return [
-            'id' => $item->id,
-            'product_name' => $item->product_name,
-            'partner' => $item->partner,
-            'qty_initial' => $item->qty_initial,
-            'qty_remaining' => $item->qty_remaining,
-            'base_price' => (float)$item->base_price,
-            'selling_price' => (float)$item->selling_price,
+                'id' => $item->id,
+                'product_name' => $item->product_name,
+                'partner' => $item->partner,
+                'qty_initial' => $item->qty_initial,
+                'qty_remaining' => $item->qty_remaining,
+                'base_price' => (float) $item->base_price,
+                'selling_price' => (float) $item->selling_price,
             ];
         });
 
@@ -129,10 +129,10 @@ class ShopSessionController extends Controller
             'leftovers.*.qty_remaining' => 'required|integer|min:0',
         ]);
 
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
-        if (!$activeSession) {
+        if (! $activeSession) {
             return redirect()
                 ->route('pos.session.create')
                 ->withErrors(['error' => 'Tidak ada sesi aktif untuk ditutup.']);
@@ -145,7 +145,7 @@ class ShopSessionController extends Controller
             // Then close the session
             $this->shopSessionService->closeSession(
                 $activeSession,
-                (float)$validated['actual_cash'],
+                (float) $validated['actual_cash'],
                 $validated['notes'] ?? null
             );
 
@@ -153,8 +153,7 @@ class ShopSessionController extends Controller
                 ->route('pos.session.create')
                 ->with('success', 'Sesi toko berhasil ditutup.')
                 ->with('lastSessionId', $activeSession->id);
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -167,7 +166,7 @@ class ShopSessionController extends Controller
     public function downloadReport(ShopSession $session)
     {
         // Verify ownership or allow if admin
-        $user = \App\Models\User::first();
+        $user = User::first();
         if ($session->user_id !== $user->id) {
             abort(403, 'Anda tidak memiliki akses ke laporan ini.');
         }

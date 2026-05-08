@@ -1,17 +1,20 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Core & Admin - Dashboard admin dengan statistik dan laporan
  */
+
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ShopSession;
 use App\Services\AdminDataService;
 use App\Services\BoxOrderService;
 use App\Services\DashboardService;
 use App\Services\ReportService;
 use App\Services\ShopSessionService;
-use App\Models\ShopSession;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,9 +27,7 @@ class DashboardController extends Controller
         protected ShopSessionService $shopSessionService,
         protected DashboardService $dashboardService,
         protected ReportService $reportService
-        )
-    {
-    }
+    ) {}
 
     /**
      * Display admin dashboard.
@@ -102,13 +103,13 @@ class DashboardController extends Controller
         $data = [
             'date' => $date,
             'sessions' => $sessions,
-            'total_income' => $sessions->sum(fn($s) => $s->consignments->sum('subtotal_income')),
+            'total_income' => $sessions->sum(fn ($s) => $s->consignments->sum('subtotal_income')),
             'total_sessions' => $sessions->count(),
             'generated_at' => now(),
         ];
 
-        return \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.daily-sales-report', $data)
-            ->stream('laporan-harian-' . $date . '.pdf');
+        return Pdf::loadView('reports.daily-sales-report', $data)
+            ->stream('laporan-harian-'.$date.'.pdf');
     }
 
     /**

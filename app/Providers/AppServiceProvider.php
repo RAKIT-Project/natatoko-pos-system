@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\ShopSession;
+use App\Observers\ShopSessionObserver;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,6 +24,6 @@ class AppServiceProvider extends ServiceProvider
     {
         Vite::prefetch(concurrency: 3);
 
-        \App\Models\ShopSession::observe(\App\Observers\ShopSessionObserver::class);
+        ShopSession::observe(ShopSessionObserver::class);
     }
 }

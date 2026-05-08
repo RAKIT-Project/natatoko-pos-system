@@ -13,9 +13,9 @@ return new class extends Migration
     {
         Schema::table('box_orders', function (Blueprint $table) {
             $table->foreignId('shop_session_id')
-                  ->nullable()
-                  ->constrained('shop_sessions')
-                  ->nullOnDelete();
+                ->nullable()
+                ->constrained('shop_sessions')
+                ->nullOnDelete();
         });
     }
 
