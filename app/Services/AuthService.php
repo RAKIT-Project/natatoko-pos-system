@@ -11,14 +11,14 @@ class AuthService
     /**
      * Attempt login and return redirect path based on role.
      *
-     * @param array $credentials ['email' => string, 'password' => string]
+     * @param  array  $credentials  ['email' => string, 'password' => string]
      * @return array ['success' => bool, 'redirect' => string|null, 'message' => string|null]
      */
     public function login(array $credentials): array
     {
         $user = User::where('email', $credentials['email'])->first();
 
-        if (!$user) {
+        if (! $user) {
             return [
                 'success' => false,
                 'redirect' => null,
@@ -26,7 +26,7 @@ class AuthService
             ];
         }
 
-        if (!$user->is_active) {
+        if (! $user->is_active) {
             return [
                 'success' => false,
                 'redirect' => null,
@@ -34,7 +34,7 @@ class AuthService
             ];
         }
 
-        if (!Hash::check($credentials['password'], $user->password)) {
+        if (! Hash::check($credentials['password'], $user->password)) {
             return [
                 'success' => false,
                 'redirect' => null,

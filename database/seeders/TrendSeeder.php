@@ -2,16 +2,16 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use App\Models\User;
-use App\Models\Partner;
-use App\Models\BoxTemplate;
-use App\Models\ShopSession;
 use App\Models\BoxOrder;
 use App\Models\BoxOrderItem;
+use App\Models\BoxTemplate;
 use App\Models\DailyConsignment;
+use App\Models\Partner;
+use App\Models\ShopSession;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class TrendSeeder extends Seeder
@@ -33,7 +33,7 @@ class TrendSeeder extends Seeder
 
         // 2. Date Iteration
         for ($date = $startDate->copy(); $date->lte($endDate); $date->addDay()) {
-            
+
             // Open Shop Session (08:00 AM)
             $openedAt = $date->copy()->setTime(8, 0, 0);
             $session = ShopSession::create([
@@ -65,7 +65,7 @@ class TrendSeeder extends Seeder
                 $orderTime = $openedAt->copy()->addMinutes(rand(10, 800)); // order happens between 08:10 and 21:20
 
                 $order = BoxOrder::create([
-                    'customer_name' => 'Customer ' . rand(1000, 9999),
+                    'customer_name' => 'Customer '.rand(1000, 9999),
                     'box_template_id' => $boxTemplates->random()->id,
                     'quantity' => 1,
                     'total_price' => 0, // calculated later
@@ -112,21 +112,23 @@ class TrendSeeder extends Seeder
             $consignmentTime = $date->copy()->setTime(21, 30, 0);
             foreach ($partners as $partner) {
                 // Not all partners sell every day
-                if (rand(1, 100) > 80) continue;
+                if (rand(1, 100) > 80) {
+                    continue;
+                }
 
                 $initialQty = rand(10, 30);
                 $soldQty = rand(0, $initialQty);
                 $basePrice = rand(5, 15) * 1000;
                 $markupPercent = 20;
                 $sellingPrice = $basePrice + ($basePrice * $markupPercent / 100);
-                
+
                 $subtotalIncome = $soldQty * $sellingPrice;
                 $totalIncome += $subtotalIncome;
 
                 DailyConsignment::create([
                     'shop_session_id' => $session->id,
                     'partner_id' => $partner->id,
-                    'product_name' => $partner->name . ' Product ' . rand(1, 5),
+                    'product_name' => $partner->name.' Product '.rand(1, 5),
                     'qty_initial' => $initialQty,
                     'qty_sold' => $soldQty,
                     'qty_remaining' => $initialQty - $soldQty,
@@ -157,7 +159,7 @@ class TrendSeeder extends Seeder
     private function getOrCreateAdmin()
     {
         $admin = User::where('email', 'admin_trend@example.com')->first();
-        if (!$admin) {
+        if (! $admin) {
             $admin = User::create([
                 'name' => 'Admin Trend',
                 'email' => 'admin_trend@example.com',
@@ -165,6 +167,7 @@ class TrendSeeder extends Seeder
                 'is_active' => true,
             ]);
         }
+
         return $admin;
     }
 
@@ -173,13 +176,14 @@ class TrendSeeder extends Seeder
         if (Partner::count() < 3) {
             for ($i = 1; $i <= 3; $i++) {
                 Partner::create([
-                    'name' => 'Trend Partner ' . $i,
-                    'phone' => '08123456789' . $i,
-                    'address' => 'Test Address ' . $i,
+                    'name' => 'Trend Partner '.$i,
+                    'phone' => '08123456789'.$i,
+                    'address' => 'Test Address '.$i,
                     'is_active' => true,
                 ]);
             }
         }
+
         return Partner::all();
     }
 
@@ -188,7 +192,7 @@ class TrendSeeder extends Seeder
         if (BoxTemplate::count() < 5) {
             for ($i = 1; $i <= 5; $i++) {
                 BoxTemplate::create([
-                    'name' => 'Trend Template ' . $i,
+                    'name' => 'Trend Template '.$i,
                     'type' => $i % 2 === 0 ? 'heavy_meal' : 'snack_box',
                     'price' => rand(15, 50) * 1000,
                     'items_json' => json_encode(['Item A', 'Item B']),
@@ -196,6 +200,7 @@ class TrendSeeder extends Seeder
                 ]);
             }
         }
+
         return BoxTemplate::all();
     }
 }

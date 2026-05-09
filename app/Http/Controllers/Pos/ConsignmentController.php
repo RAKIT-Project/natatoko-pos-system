@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pos;
 
 use App\Http\Controllers\Controller;
 use App\Models\DailyConsignment;
+use App\Models\User;
 use App\Services\AdminDataService;
 use App\Services\ConsignmentService;
 use App\Services\ShopSessionService;
@@ -18,16 +19,14 @@ class ConsignmentController extends Controller
         protected ConsignmentService $consignmentService,
         protected ShopSessionService $shopSessionService,
         protected AdminDataService $adminDataService
-        )
-    {
-    }
+    ) {}
 
     /**
      * Display consignment management page.
      */
     public function index(): Response
     {
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
         // Get partners and product templates for dropdowns
@@ -67,10 +66,10 @@ class ConsignmentController extends Controller
             'selling_price' => 'required|numeric|min:0',
         ]);
 
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
-        if (!$activeSession) {
+        if (! $activeSession) {
             return redirect()
                 ->route('pos.session.create')
                 ->withErrors(['error' => 'Buka sesi toko terlebih dahulu.']);
@@ -82,8 +81,7 @@ class ConsignmentController extends Controller
             return redirect()
                 ->back()
                 ->with('success', 'Produk berhasil ditambahkan.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -102,14 +100,13 @@ class ConsignmentController extends Controller
         try {
             $this->consignmentService->updateSoldQuantity(
                 $consignment,
-                (int)$validated['qty_sold']
+                (int) $validated['qty_sold']
             );
 
             return redirect()
                 ->back()
                 ->with('success', 'Jumlah terjual berhasil diperbarui.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -133,8 +130,7 @@ class ConsignmentController extends Controller
             return redirect()
                 ->back()
                 ->with('success', 'Semua item berhasil diperbarui.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);

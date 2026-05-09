@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\BoxOrder;
 use App\Models\BoxOrderItem;
 use Carbon\Carbon;
+use Faker\Factory;
 use Illuminate\Database\Seeder;
 
 class TodayBoxOrderSeeder extends Seeder
@@ -14,7 +15,7 @@ class TodayBoxOrderSeeder extends Seeder
      */
     public function run(): void
     {
-        $faker = \Faker\Factory::create('id_ID');
+        $faker = Factory::create('id_ID');
 
         // Define some realistic snack/box item names
         $snackItems = [
@@ -27,7 +28,7 @@ class TodayBoxOrderSeeder extends Seeder
             'Bolu Kukus' => 2000,
             'Martabak Mini' => 2500,
             'Tahu Bakso' => 1500,
-            'Arem-arem' => 2000
+            'Arem-arem' => 2000,
         ];
 
         // Generate 8 orders for today
@@ -39,8 +40,7 @@ class TodayBoxOrderSeeder extends Seeder
             $status = 'pending';
             if ($pickupTime->isPast()) {
                 $status = $faker->randomElement(['completed', 'pending', 'paid', 'cancelled']);
-            }
-            else {
+            } else {
                 $status = $faker->randomElement(['pending', 'paid']);
             }
 
@@ -77,7 +77,6 @@ class TodayBoxOrderSeeder extends Seeder
             $order->update(['total_price' => $orderTotal]);
         }
 
-
         // Generate 5 UPCOMING orders (tomorrow + 1-3 days)
         for ($i = 0; $i < 5; $i++) {
             $pickupTime = Carbon::now()->addDays(rand(1, 3))->setHour(rand(8, 16))->setMinute(rand(0, 59));
@@ -85,7 +84,7 @@ class TodayBoxOrderSeeder extends Seeder
             $status = 'pending';
 
             $order = BoxOrder::create([
-                'customer_name' => $faker->name . ' (UPCOMING)',
+                'customer_name' => $faker->name.' (UPCOMING)',
                 'pickup_datetime' => $pickupTime,
                 'status' => $status,
                 'quantity' => rand(5, 50),

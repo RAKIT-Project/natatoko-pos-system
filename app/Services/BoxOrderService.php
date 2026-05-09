@@ -1,12 +1,13 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Order Box - Service untuk logika bisnis order box
  */
+
 namespace App\Services;
 
 use App\Models\BoxOrder;
-use App\Models\BoxOrderItem;
 use App\Models\BoxTemplate;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,15 +27,14 @@ class BoxOrderService
             $itemsSubtotal = 0;
 
             // Calculate subtotal from items (per box)
-            if (!empty($data['items'])) {
+            if (! empty($data['items'])) {
                 foreach ($data['items'] as $item) {
                     $itemsSubtotal += $item['quantity'] * $item['unit_price'];
                 }
-            }
-            elseif (!empty($data['box_template_id'])) {
+            } elseif (! empty($data['box_template_id'])) {
                 // Fallback to template-based pricing
                 $template = BoxTemplate::findOrFail($data['box_template_id']);
-                if (!$template->is_active) {
+                if (! $template->is_active) {
                     throw new \Exception('Template box ini sudah tidak aktif.');
                 }
                 $itemsSubtotal = $template->price;
@@ -53,7 +53,7 @@ class BoxOrderService
             ]);
 
             // Create line items
-            if (!empty($data['items'])) {
+            if (! empty($data['items'])) {
                 foreach ($data['items'] as $itemData) {
                     $subtotal = $itemData['quantity'] * $itemData['unit_price'];
                     $order->items()->create([
@@ -95,19 +95,19 @@ class BoxOrderService
     {
         $query = BoxOrder::with(['template', 'items']);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['date'])) {
+        if (! empty($filters['date'])) {
             $query->whereDate('pickup_datetime', $filters['date']);
         }
 
-        if (!empty($filters['from_date'])) {
+        if (! empty($filters['from_date'])) {
             $query->whereDate('pickup_datetime', '>=', $filters['from_date']);
         }
 
-        if (!empty($filters['to_date'])) {
+        if (! empty($filters['to_date'])) {
             $query->whereDate('pickup_datetime', '<=', $filters['to_date']);
         }
 
@@ -155,6 +155,7 @@ class BoxOrderService
     {
         return $this->getUpcomingOrders()->map(function ($order) {
             $order->time_remaining = $order->getTimeRemainingAttribute();
+
             return $order;
         });
     }
@@ -166,7 +167,7 @@ class BoxOrderService
     {
         $validStatuses = ['pending', 'paid', 'completed', 'cancelled'];
 
-        if (!in_array($status, $validStatuses)) {
+        if (! in_array($status, $validStatuses)) {
             throw new \Exception('Status tidak valid.');
         }
 
@@ -209,7 +210,7 @@ class BoxOrderService
      */
     public function completeOrder(BoxOrder $order): BoxOrder
     {
-        if (!$order->isPaid()) {
+        if (! $order->isPaid()) {
             throw new \Exception('Order harus sudah dibayar sebelum diselesaikan.');
         }
 
@@ -229,7 +230,7 @@ class BoxOrderService
         ];
 
         return Pdf::loadView('reports.box-receipt', $data)
-            ->stream('kwitansi-' . $order->id . '.pdf');
+            ->stream('kwitansi-'.$order->id.'.pdf');
     }
 
     /**

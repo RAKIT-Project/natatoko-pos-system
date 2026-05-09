@@ -1,14 +1,17 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Order Box - Controller untuk manajemen order box
  */
+
 namespace App\Http\Controllers\Pos;
 
-use App\Http\Controllers\Controller;
 use App\Events\OrderUpdated;
+use App\Http\Controllers\Controller;
 use App\Models\BoxOrder;
 use App\Models\BoxTemplate;
+use App\Models\User;
 use App\Services\AdminDataService;
 use App\Services\BoxOrderService;
 use App\Services\ShopSessionService;
@@ -26,16 +29,14 @@ class BoxOrderController extends Controller
         protected BoxOrderService $boxOrderService,
         protected AdminDataService $adminDataService,
         protected ShopSessionService $shopSessionService
-        )
-    {
-    }
+    ) {}
 
     /**
      * Display box order listing with countdown timers.
      */
     public function index(): Response
     {
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
         $upcomingOrders = $this->boxOrderService->getUpcomingOrders();
@@ -52,9 +53,9 @@ class BoxOrderController extends Controller
     /**
      * Show form to create a new order (flexible line items).
      */
-    public function create(BoxTemplate $template = null): Response
+    public function create(?BoxTemplate $template = null): Response
     {
-        $user = \App\Models\User::first();
+        $user = User::first();
         $activeSession = $this->shopSessionService->getActiveSession($user);
 
         // Get all active box templates for dropdown
@@ -88,9 +89,8 @@ class BoxOrderController extends Controller
 
             return redirect()
                 ->route('pos.box.index')
-                ->with('success', 'Order berhasil dibuat untuk ' . $order->customer_name);
-        }
-        catch (\Exception $e) {
+                ->with('success', 'Order berhasil dibuat untuk '.$order->customer_name);
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -114,8 +114,7 @@ class BoxOrderController extends Controller
             return redirect()
                 ->back()
                 ->with('success', 'Bukti pembayaran berhasil diupload.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -133,15 +132,15 @@ class BoxOrderController extends Controller
             'status' => 'required|in:pending,paid,completed,cancelled',
             'payment_proof' => [
                 Rule::requiredIf(
-                in_array($request->input('status'), ['paid', 'completed'])
-                && !$order->payment_proof_path
-            ),
+                    in_array($request->input('status'), ['paid', 'completed'])
+                    && ! $order->payment_proof_path
+                ),
                 'nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048',
             ],
             'cancellation_reason' => [
-                Rule::requiredIf($request->input('status') === 'cancelled'),
-                'nullable', 'string', 'max:1000',
-            ],
+                    Rule::requiredIf($request->input('status') === 'cancelled'),
+                    'nullable', 'string', 'max:1000',
+                ],
         ]);
 
         try {
@@ -152,10 +151,9 @@ class BoxOrderController extends Controller
             }
 
             // Handle cancellation reason
-            if ($validated['status'] === 'cancelled' && !empty($validated['cancellation_reason'])) {
+            if ($validated['status'] === 'cancelled' && ! empty($validated['cancellation_reason'])) {
                 $this->boxOrderService->cancelOrderWithReason($order, $validated['cancellation_reason']);
-            }
-            else {
+            } else {
                 $this->boxOrderService->updateOrderStatus($order, $validated['status']);
             }
             // Broadcast real-time update via Reverb
@@ -165,8 +163,7 @@ class BoxOrderController extends Controller
             return redirect()
                 ->back()
                 ->with('success', 'Status order berhasil diperbarui.');
-        }
-        catch (\Exception $e) {
+        } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withErrors(['error' => $e->getMessage()]);
@@ -188,10 +185,10 @@ class BoxOrderController extends Controller
     {
         try {
             $response = Http::withToken(config('services.mayar.api_key'))
-                ->post(config('services.mayar.base_url') . '/v1/payment/create', [
+                ->post(config('services.mayar.base_url').'/v1/payment/create', [
                     'name' => $order->customer_name,
                     'amount' => (int) $order->total_price,
-                    'description' => 'Order Box #' . $order->id . ' - ' . $order->customer_name,
+                    'description' => 'Order Box #'.$order->id.' - '.$order->customer_name,
                 ]);
 
             if ($response->successful()) {
@@ -244,15 +241,17 @@ class BoxOrderController extends Controller
         $signature = $request->header('x-mayar-signature');
         $secret = config('services.mayar.webhook_secret');
 
-        if (!$signature || !$secret) {
+        if (! $signature || ! $secret) {
             Log::warning('Mayar webhook missing signature or secret configured.');
+
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 
         $expectedSignature = hash_hmac('sha256', $request->getContent(), $secret);
 
-        if (!hash_equals($expectedSignature, $signature)) {
+        if (! hash_equals($expectedSignature, $signature)) {
             Log::warning('Mayar webhook invalid signature provided.', ['ip' => $request->ip()]);
+
             return response()->json(['message' => 'Invalid signature'], 401);
         }
 
@@ -261,14 +260,15 @@ class BoxOrderController extends Controller
         $transactionId = $request->input('data.id') ?? $request->input('transaction_id');
         $status = $request->input('data.status') ?? $request->input('status');
 
-        if (!$transactionId) {
+        if (! $transactionId) {
             return response()->json(['message' => 'No transaction ID provided.'], 400);
         }
 
         $order = BoxOrder::where('mayar_transaction_id', $transactionId)->first();
 
-        if (!$order) {
+        if (! $order) {
             Log::warning('Mayar webhook: order not found', ['transaction_id' => $transactionId]);
+
             return response()->json(['message' => 'Order not found.'], 404);
         }
 

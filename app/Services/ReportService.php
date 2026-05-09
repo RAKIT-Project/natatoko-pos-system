@@ -1,9 +1,11 @@
 <?php
+
 /**
  * Created/Modified by: Muhammad Ammar Alfarabi
  * NIM: 202312056
  * Feature: Close Shop - Service untuk generate laporan PDF
  */
+
 namespace App\Services;
 
 use App\Models\ShopSession;
@@ -23,8 +25,8 @@ class ReportService
 
         $pdf = Pdf::loadView('reports.session-report', $data);
 
-        $filename = 'session-report-' . $session->id . '-' . now()->format('Ymd-His') . '.pdf';
-        $path = 'reports/' . $filename;
+        $filename = 'session-report-'.$session->id.'-'.now()->format('Ymd-His').'.pdf';
+        $path = 'reports/'.$filename;
 
         Storage::disk('public')->put($path, $pdf->output());
 
@@ -41,7 +43,7 @@ class ReportService
         $data = $this->prepareReportData($session);
 
         return Pdf::loadView('reports.session-report', $data)
-            ->stream('laporan-sesi-' . $session->id . '.pdf');
+            ->stream('laporan-sesi-'.$session->id.'.pdf');
     }
 
     /**
@@ -56,7 +58,7 @@ class ReportService
         $totalQtySold = $consignments->sum('qty_sold');
         $totalQtyRemaining = $consignments->sum('qty_remaining');
         $totalIncome = $consignments->sum('subtotal_income');
-        $totalBaseValue = $consignments->sum(fn($c) => $c->qty_sold * $c->base_price);
+        $totalBaseValue = $consignments->sum(fn ($c) => $c->qty_sold * $c->base_price);
         $totalProfit = $totalIncome - $totalBaseValue;
 
         // Expected cash = opening cash + total income
@@ -85,7 +87,7 @@ class ReportService
     /**
      * Generate daily sales report for admin.
      */
-    public function generateDailySalesReport(string $date = null): string
+    public function generateDailySalesReport(?string $date = null): string
     {
         $date = $date ?? today()->toDateString();
 
@@ -96,15 +98,15 @@ class ReportService
         $data = [
             'date' => $date,
             'sessions' => $sessions,
-            'total_income' => $sessions->sum(fn($s) => $s->consignments->sum('subtotal_income')),
+            'total_income' => $sessions->sum(fn ($s) => $s->consignments->sum('subtotal_income')),
             'total_sessions' => $sessions->count(),
             'generated_at' => now(),
         ];
 
         $pdf = Pdf::loadView('reports.daily-sales-report', $data);
 
-        $filename = 'daily-sales-' . $date . '.pdf';
-        $path = 'reports/' . $filename;
+        $filename = 'daily-sales-'.$date.'.pdf';
+        $path = 'reports/'.$filename;
 
         Storage::disk('public')->put($path, $pdf->output());
 
