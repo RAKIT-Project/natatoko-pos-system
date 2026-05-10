@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,8 +17,7 @@ class AuthenticatedSessionController extends Controller
 {
     public function __construct(
         protected AuthService $authService
-    ) {
-    }
+    ) {}
 
     /**
      * Display the login view.
@@ -40,9 +40,9 @@ class AuthenticatedSessionController extends Controller
         $user = $request->user();
 
         // Check if user is active
-        if (!$user->is_active) {
+        if (! $user->is_active) {
             Auth::guard('web')->logout();
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'email' => 'Akun Anda tidak aktif. Hubungi admin.',
             ]);
         }

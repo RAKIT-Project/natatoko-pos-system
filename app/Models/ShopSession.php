@@ -1,5 +1,7 @@
 <?php
+
 // Created/Modified by: Nata Toko Team
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class ShopSession extends Model
 {
     use LogsActivity;
+
     protected $fillable = [
         'user_id',
         'opened_at',

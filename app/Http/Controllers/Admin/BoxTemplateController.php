@@ -1,8 +1,10 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Core & Admin - Manajemen template box
  */
+
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
@@ -10,10 +12,10 @@ use App\Models\BoxTemplate;
 use App\Services\AdminDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class BoxTemplateController extends Controller implements HasMiddleware
 {

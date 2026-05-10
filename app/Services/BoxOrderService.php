@@ -1,12 +1,13 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Order Box - Service untuk logika bisnis order box
  */
+
 namespace App\Services;
 
 use App\Models\BoxOrder;
-use App\Models\BoxOrderItem;
 use App\Models\BoxTemplate;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,15 +27,14 @@ class BoxOrderService
             $itemsSubtotal = 0;
 
             // Calculate subtotal from items (per box)
-            if (!empty($data['items'])) {
+            if (! empty($data['items'])) {
                 foreach ($data['items'] as $item) {
                     $itemsSubtotal += $item['quantity'] * $item['unit_price'];
                 }
-            }
-            elseif (!empty($data['box_template_id'])) {
+            } elseif (! empty($data['box_template_id'])) {
                 // Fallback to template-based pricing
                 $template = BoxTemplate::findOrFail($data['box_template_id']);
-                if (!$template->is_active) {
+                if (! $template->is_active) {
                     throw new \Exception('Template box ini sudah tidak aktif.');
                 }
                 $itemsSubtotal = $template->price;
@@ -53,7 +53,7 @@ class BoxOrderService
             ]);
 
             // Create line items
-            if (!empty($data['items'])) {
+            if (! empty($data['items'])) {
                 foreach ($data['items'] as $itemData) {
                     $subtotal = $itemData['quantity'] * $itemData['unit_price'];
                     $order->items()->create([
@@ -95,19 +95,19 @@ class BoxOrderService
     {
         $query = BoxOrder::with(['template', 'items']);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['date'])) {
+        if (! empty($filters['date'])) {
             $query->whereDate('pickup_datetime', $filters['date']);
         }
 
-        if (!empty($filters['from_date'])) {
+        if (! empty($filters['from_date'])) {
             $query->whereDate('pickup_datetime', '>=', $filters['from_date']);
         }
 
-        if (!empty($filters['to_date'])) {
+        if (! empty($filters['to_date'])) {
             $query->whereDate('pickup_datetime', '<=', $filters['to_date']);
         }
 
@@ -155,6 +155,7 @@ class BoxOrderService
     {
         return $this->getUpcomingOrders()->map(function ($order) {
             $order->time_remaining = $order->getTimeRemainingAttribute();
+
             return $order;
         });
     }
@@ -166,7 +167,7 @@ class BoxOrderService
     {
         $validStatuses = ['pending', 'paid', 'completed', 'cancelled'];
 
-        if (!in_array($status, $validStatuses)) {
+        if (! in_array($status, $validStatuses)) {
             throw new \Exception('Status tidak valid.');
         }
 
@@ -209,7 +210,7 @@ class BoxOrderService
      */
     public function completeOrder(BoxOrder $order): BoxOrder
     {
-        if (!$order->isPaid()) {
+        if (! $order->isPaid()) {
             throw new \Exception('Order harus sudah dibayar sebelum diselesaikan.');
         }
 
@@ -229,23 +230,50 @@ class BoxOrderService
         ];
 
         return Pdf::loadView('reports.box-receipt', $data)
-            ->stream('kwitansi-' . $order->id . '.pdf');
+            ->stream('kwitansi-'.$order->id.'.pdf');
     }
 
     /**
      * Get order statistics.
+     * OPTIMIZED: Replaced Eloquent collection hydration with a single database aggregate query
+     * to prevent N+1 issues and memory exhaustion on large datasets.
      */
     public function getOrderStatistics(array $filters = []): array
     {
-        $orders = $this->getOrders($filters);
+        $query = BoxOrder::query();
+
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (! empty($filters['date'])) {
+            $query->whereDate('pickup_datetime', $filters['date']);
+        }
+
+        if (! empty($filters['from_date'])) {
+            $query->whereDate('pickup_datetime', '>=', $filters['from_date']);
+        }
+
+        if (! empty($filters['to_date'])) {
+            $query->whereDate('pickup_datetime', '<=', $filters['to_date']);
+        }
+
+        $stats = $query->selectRaw("
+            COUNT(*) as total_orders,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_orders,
+            SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paid_orders,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_orders,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders,
+            SUM(CASE WHEN status IN ('paid', 'completed') THEN total_price ELSE 0 END) as total_revenue
+        ")->first();
 
         return [
-            'total_orders' => $orders->count(),
-            'pending_orders' => $orders->where('status', 'pending')->count(),
-            'paid_orders' => $orders->where('status', 'paid')->count(),
-            'completed_orders' => $orders->where('status', 'completed')->count(),
-            'cancelled_orders' => $orders->where('status', 'cancelled')->count(),
-            'total_revenue' => $orders->whereIn('status', ['paid', 'completed'])->sum('total_price'),
+            'total_orders' => (int) ($stats->total_orders ?? 0),
+            'pending_orders' => (int) ($stats->pending_orders ?? 0),
+            'paid_orders' => (int) ($stats->paid_orders ?? 0),
+            'completed_orders' => (int) ($stats->completed_orders ?? 0),
+            'cancelled_orders' => (int) ($stats->cancelled_orders ?? 0),
+            'total_revenue' => (float) ($stats->total_revenue ?? 0),
         ];
     }
 }

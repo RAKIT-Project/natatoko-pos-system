@@ -4,15 +4,16 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     /**
      * Database Optimization Migration
-     * 
+     *
      * This migration adds performance-critical indexes for:
      * - Date-based filtering (statistics, trends, reports)
      * - Status filtering (dashboard queries)
      * - Composite indexes for common query patterns
-     * 
+     *
      * @see https://laravel.com/docs/11.x/migrations#creating-indexes
      */
     public function up(): void
