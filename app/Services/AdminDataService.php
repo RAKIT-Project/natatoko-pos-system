@@ -56,7 +56,7 @@ class AdminDataService
         ];
 
         // Only update password if provided
-        if (!empty($data['password'])) {
+        if (! empty($data['password'])) {
             $updateData['password'] = Hash::make($data['password']);
         }
 
@@ -82,7 +82,7 @@ class AdminDataService
      */
     public function getPartners(?bool $activeOnly = null): Collection
     {
-        $cacheKey = 'partners:' . ($activeOnly === null ? 'all' : ($activeOnly ? 'active' : 'inactive'));
+        $cacheKey = 'partners:'.($activeOnly === null ? 'all' : ($activeOnly ? 'active' : 'inactive'));
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($activeOnly) {
             $query = Partner::query();
@@ -136,6 +136,7 @@ class AdminDataService
     {
         $result = $partner->delete();
         $this->clearPartnerCache();
+
         return $result;
     }
 
@@ -158,7 +159,7 @@ class AdminDataService
      */
     public function getProductTemplates(?int $partnerId = null): Collection
     {
-        $cacheKey = 'product_templates:' . ($partnerId ?? 'all');
+        $cacheKey = 'product_templates:'.($partnerId ?? 'all');
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($partnerId) {
             $query = ProductTemplate::with('partner');
@@ -232,7 +233,7 @@ class AdminDataService
      */
     public function getBoxTemplates(?string $type = null): Collection
     {
-        $cacheKey = 'box_templates:' . ($type ?? 'all');
+        $cacheKey = 'box_templates:'.($type ?? 'all');
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($type) {
             $query = BoxTemplate::query();
@@ -288,6 +289,7 @@ class AdminDataService
     {
         $result = $template->delete();
         $this->clearBoxTemplateCache();
+
         return $result;
     }
 

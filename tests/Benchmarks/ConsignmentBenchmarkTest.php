@@ -15,12 +15,13 @@ class ConsignmentBenchmarkTest extends TestCase
     use RefreshDatabase;
 
     protected ConsignmentService $service;
+
     protected $session;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new ConsignmentService();
+        $this->service = new ConsignmentService;
 
         $user = User::factory()->create();
         $this->session = ShopSession::create([
@@ -66,7 +67,7 @@ class ConsignmentBenchmarkTest extends TestCase
         $end = microtime(true);
 
         $duration = ($end - $start) * 1000;
-        echo "\nBulk Update Remaining Quantities (100 items) took: " . number_format($duration, 2) . "ms\n";
+        echo "\nBulk Update Remaining Quantities (100 items) took: ".number_format($duration, 2)."ms\n";
 
         $this->assertTrue(true);
     }

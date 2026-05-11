@@ -24,7 +24,7 @@ class MasterPinValidator
 
         $admin = $request->user();
 
-        if (!$admin || !Hash::check($request->master_pin, $admin->pin)) {
+        if (! $admin || ! Hash::check($request->master_pin, $admin->pin)) {
             return back()->withErrors([
                 'master_pin' => 'PIN Admin yang dimasukkan salah.',
             ]);
