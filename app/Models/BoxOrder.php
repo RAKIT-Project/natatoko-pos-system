@@ -1,19 +1,22 @@
 <?php
+
 /**
  * Created/Modified by: Nata Toko Team
  * Feature: Order Box - Model untuk data order box
  */
+
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Factories\HasFactory; // Added this use statement
 use App\Traits\LogsActivity;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo; // Added this use statement
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BoxOrder extends Model
 {
     use HasFactory, LogsActivity; // Added HasFactory here
+
     protected $fillable = [
         'customer_name',
         'box_template_id',
@@ -39,7 +42,7 @@ class BoxOrder extends Model
      */
     public function template(): BelongsTo
     {
-        return $this->belongsTo(BoxTemplate::class , 'box_template_id');
+        return $this->belongsTo(BoxTemplate::class, 'box_template_id');
     }
 
     /**
@@ -95,8 +98,9 @@ class BoxOrder extends Model
      */
     public function getTimeRemainingAttribute(): ?array
     {
-        if (!$this->pickup_datetime)
+        if (! $this->pickup_datetime) {
             return null;
+        }
 
         $now = now();
         $pickup = $this->pickup_datetime;
@@ -114,7 +118,7 @@ class BoxOrder extends Model
             'minutes' => $diff->i,
             'text' => $diff->d > 0
             ? "{$diff->d} hari {$diff->h} jam"
-            : "{$diff->h} jam {$diff->i} menit"
+            : "{$diff->h} jam {$diff->i} menit",
         ];
     }
 

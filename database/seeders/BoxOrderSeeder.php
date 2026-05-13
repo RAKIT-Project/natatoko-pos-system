@@ -6,6 +6,7 @@ use App\Models\BoxOrder;
 use App\Models\BoxOrderItem;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Artisan;
 
 class BoxOrderSeeder extends Seeder
 {
@@ -102,8 +103,9 @@ class BoxOrderSeeder extends Seeder
                 $total = 0;
                 $itemCount = rand(2, 6);
                 $selectedItems = array_rand($menuItems, $itemCount);
-                if (!is_array($selectedItems))
+                if (! is_array($selectedItems)) {
                     $selectedItems = [$selectedItems];
+                }
 
                 foreach ($selectedItems as $itemIndex) {
                     $item = $menuItems[$itemIndex];
@@ -125,8 +127,8 @@ class BoxOrderSeeder extends Seeder
             }
 
             // Aggregate stats for this day immediately
-            \Illuminate\Support\Facades\Artisan::call('stats:aggregate-daily', [
-                'date' => $currentDate->toDateString()
+            Artisan::call('stats:aggregate-daily', [
+                'date' => $currentDate->toDateString(),
             ]);
 
             $currentDate->addDay();
@@ -179,7 +181,7 @@ class BoxOrderSeeder extends Seeder
             $itemCount = rand(2, 4);
             $selectedItems = array_rand($menuItems, $itemCount);
 
-            if (!is_array($selectedItems)) {
+            if (! is_array($selectedItems)) {
                 $selectedItems = [$selectedItems];
             }
 
@@ -202,6 +204,6 @@ class BoxOrderSeeder extends Seeder
             $order->update(['total_price' => $total]);
         }
 
-        $this->command->info('BoxOrderSeeder: Created ' . (80 + count($futureOrders)) . ' orders');
+        $this->command->info('BoxOrderSeeder: Created '.(80 + count($futureOrders)).' orders');
     }
 }

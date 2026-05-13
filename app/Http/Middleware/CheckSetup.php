@@ -14,12 +14,11 @@ class CheckSetup
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (\App\Models\User::count() === 0) {
-            if (!$request->is('setup')) {
+        if (User::count() === 0) {
+            if (! $request->is('setup')) {
                 return redirect()->route('setup');
             }
-        }
-        elseif ($request->is('setup')) {
+        } elseif ($request->is('setup')) {
             return redirect()->route('login');
         }
 

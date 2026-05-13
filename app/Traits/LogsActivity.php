@@ -13,7 +13,7 @@ trait LogsActivity
     protected static function bootLogsActivity()
     {
         // Don't log if we're running from console/seeders without an active request
-        if (app()->runningInConsole() && !app()->runningUnitTests()) {
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
             return;
         }
 
@@ -50,7 +50,7 @@ trait LogsActivity
 
         // If there's truly no user context, we skip logging to avoid errors
         // (This happens during testing or setup when no user is logged in yet)
-        if (!$userId) {
+        if (! $userId) {
             return;
         }
 

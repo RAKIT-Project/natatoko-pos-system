@@ -2,7 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Models\BoxOrder;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class AggregateDailyStats extends Command
 {
@@ -26,19 +29,19 @@ class AggregateDailyStats extends Command
     public function handle()
     {
         $date = $this->argument('date')
-            ? \Carbon\Carbon::parse($this->argument('date'))->toDateString()
-            : \Carbon\Carbon::yesterday()->toDateString();
+            ? Carbon::parse($this->argument('date'))->toDateString()
+            : Carbon::yesterday()->toDateString();
 
         $this->info("Aggregating stats for: {$date}");
 
         // 1. Get Base Orders Query
-        $ordersQuery = \App\Models\BoxOrder::whereDate('created_at', $date)
+        $ordersQuery = BoxOrder::whereDate('created_at', $date)
             ->whereIn('status', ['paid', 'completed']);
 
         // 2. Calculate Main Metrics
         $totalRevenue = $ordersQuery->sum('total_price');
         $totalTransactions = $ordersQuery->count();
-        $totalItemsSold = \Illuminate\Support\Facades\DB::table('box_order_items')
+        $totalItemsSold = DB::table('box_order_items')
             ->join('box_orders', 'box_order_items.box_order_id', '=', 'box_orders.id')
             ->whereDate('box_orders.created_at', $date)
             ->whereIn('box_orders.status', ['paid', 'completed'])
@@ -54,7 +57,7 @@ class AggregateDailyStats extends Command
         ];
 
         // 4. Update or Insert
-        \Illuminate\Support\Facades\DB::table('daily_stats')->updateOrInsert(
+        DB::table('daily_stats')->updateOrInsert(
             ['date' => $date],
             [
                 'total_revenue' => $totalRevenue,
@@ -65,6 +68,6 @@ class AggregateDailyStats extends Command
             ]
         );
 
-        $this->info("Daily stats aggregated successfully.");
+        $this->info('Daily stats aggregated successfully.');
     }
 }
