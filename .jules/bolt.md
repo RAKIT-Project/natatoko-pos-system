@@ -1,0 +1,3 @@
+## 2026-05-15 - Consolidating Aggregate Queries with Conditional Aggregation
+**Learning:** Multiple separate aggregate queries (`count`, `sum`) on the same table can create unnecessary database round-trips. When calculating different aggregations for various statuses or date boundaries, they can be safely and efficiently combined using `SUM(CASE WHEN...)` within a single query.
+**Action:** When creating dashboard or statistics features that require multiple distinct aggregate values from the same model, use `selectRaw` with conditional aggregation and an encompassing `WHERE` clause instead of executing `where()->count()` or `where()->sum()` multiple times. Always make sure to use parameter bindings (`?`) for security.
