@@ -1,0 +1,3 @@
+## 2025-05-16 - [Dashboard Performance Optimizations]
+**Learning:** Optimizing multiple queries against the same database table using individual Eloquent queries causes significant database overhead. This overhead scales poorly when used inside complex reporting dashboards.
+**Action:** Consolidate multiple individual counts and sums on a single table by using a single `selectRaw` with conditional aggregation (`SUM(CASE WHEN ...)`), bounded by the largest time range in the `WHERE` clause to avoid full table scans. Apply class-level memoization to avoid redundant function calls returning the same values during the same request cycle.
