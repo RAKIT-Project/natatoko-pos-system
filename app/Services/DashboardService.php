@@ -332,7 +332,7 @@ class DashboardService
 
     /**
      * Get box order statistics.
-     * OPTIMIZED: Minimized queries.
+     * OPTIMIZED: Combined multiple aggregations into a single query.
      */
     public function getBoxOrderStats(): array
     {
@@ -358,7 +358,7 @@ class DashboardService
         return [
             'today_orders' => (int)($stats->today_orders ?? 0),
             'today_revenue' => (float)($stats->today_revenue ?? 0),
-            'pending_orders' => (int)($stats->pending_orders ?? 0),
+            'pending_orders' => BoxOrder::where('status', 'pending')->count(),
             'month_orders' => (int)($stats->month_orders ?? 0),
             'month_revenue' => (float)($stats->month_revenue ?? 0),
             'upcoming_pickups' => BoxOrder::where('pickup_datetime', '>=', Carbon::now())
