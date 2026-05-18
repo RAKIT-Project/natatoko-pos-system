@@ -332,12 +332,24 @@ class DashboardService
 
     /**
      * Get box order statistics.
-     * OPTIMIZED: Minimized queries.
+     * OPTIMIZED: Combined multiple aggregations into a single query.
      */
     public function getBoxOrderStats(): array
     {
         $today = Carbon::today();
         $thisMonth = Carbon::now()->startOfMonth();
+        $tomorrow = Carbon::tomorrow();
+
+        $stats = BoxOrder::where('created_at', '>=', $thisMonth)
+            ->selectRaw("
+                SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) as today_orders,
+                SUM(CASE WHEN created_at >= ? AND created_at < ? AND status IN ('paid', 'completed') THEN total_price ELSE 0 END) as today_revenue,
+                COUNT(*) as month_orders,
+                SUM(CASE WHEN status IN ('paid', 'completed') THEN total_price ELSE 0 END) as month_revenue
+            ", [
+                $today->toDateTimeString(), $tomorrow->toDateTimeString(),
+                $today->toDateTimeString(), $tomorrow->toDateTimeString()
+            ])->first();
 
         // ⚡ Bolt: Combine 4 separate BoxOrder queries into a single query
         // using conditional aggregation for a massive performance boost
