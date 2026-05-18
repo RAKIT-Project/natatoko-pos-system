@@ -12,6 +12,41 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
+    private ?float $todayBoxRevenue = null;
+    private ?float $monthBoxRevenue = null;
+    private ?float $todaySessionRevenue = null;
+
+    private function getTodayBoxRevenue(): float
+    {
+        if ($this->todayBoxRevenue === null) {
+            $this->todayBoxRevenue = (float)BoxOrder::whereDate('created_at', Carbon::today())
+                ->whereIn('status', ['paid', 'completed'])
+                ->sum('total_price');
+        }
+        return $this->todayBoxRevenue;
+    }
+
+    private function getMonthBoxRevenue(): float
+    {
+        if ($this->monthBoxRevenue === null) {
+            $this->monthBoxRevenue = (float)BoxOrder::where('created_at', '>=', Carbon::now()->startOfMonth())
+                ->whereIn('status', ['paid', 'completed'])
+                ->sum('total_price');
+        }
+        return $this->monthBoxRevenue;
+    }
+
+    private function getTodaySessionRevenue(): float
+    {
+        if ($this->todaySessionRevenue === null) {
+            $this->todaySessionRevenue = (float)DailyConsignment::query()
+                ->join('shop_sessions', 'daily_consignments.shop_session_id', '=', 'shop_sessions.id')
+                ->whereDate('shop_sessions.opened_at', Carbon::today())
+                ->sum('daily_consignments.subtotal_income');
+        }
+        return $this->todaySessionRevenue;
+    }
+
     /**
      * Request-scoped cache for today's data to prevent redundant queries
      */
@@ -218,6 +253,14 @@ class DashboardService
      */
     private function getSessionRevenueAggregated(Carbon $startDate, Carbon $endDate, string $groupBy = 'date'): array
     {
+        $today = Carbon::today();
+
+        // If range is specifically just today, use memoized method
+        if ($startDate->isSameDay($today) && $endDate->isSameDay($today)) {
+            $key = $groupBy === 'date' ? $today->format('Y-m-d') : $today->format('Y-m');
+            return [$key => $this->getTodaySessionRevenue()];
+        }
+
         $format = $groupBy === 'date' ? '%Y-%m-%d' : '%Y-%m';
         $dateFormatExpr = $this->getDateFormat('shop_sessions.opened_at', $format);
 
@@ -269,9 +312,7 @@ class DashboardService
 
         // 2. Fetch Today's Data Real-time (if range includes today)
         if ($endDate->gte($today) && $startDate->lte($today)) {
-            $todayRevenue = BoxOrder::whereDate('created_at', $today)
-                ->whereIn('status', ['paid', 'completed'])
-                ->sum('total_price');
+            $todayRevenue = $this->getTodayBoxRevenue();
 
             $key = ($groupBy === 'date') ? $today->format('Y-m-d') : $today->format('Y-m');
 
@@ -288,7 +329,6 @@ class DashboardService
      */
     public function getSalesComparison(): array
     {
-        $today = Carbon::today();
         $yesterday = Carbon::yesterday();
 
         // Combined Session Sales Query for Today and Yesterday
@@ -349,7 +389,12 @@ class DashboardService
         $sessionProfit = $sessions->sum(function ($s) {
             return $s->consignments->sum(fn($c) => ($c->selling_price - $c->base_price) * $c->qty_sold);
         });
-        $boxRevenue = $boxOrders->sum('total_price');
+
+        $boxRevenue = $date->isSameDay(Carbon::today())
+            ? $this->getTodayBoxRevenue()
+            : (float)BoxOrder::whereDate('created_at', $date)
+                ->whereIn('status', ['paid', 'completed'])
+                ->sum('total_price');
 
         return [
             'date' => $parsedDate->format('Y-m-d'),
