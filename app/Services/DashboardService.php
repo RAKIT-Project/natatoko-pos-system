@@ -376,6 +376,17 @@ class DashboardService
                 $thisMonth
             ])->first();
 
+        // ⚡ Bolt: Combine 4 separate BoxOrder queries into a single query
+        // using conditional aggregation for a massive performance boost
+        $stats = BoxOrder::where('created_at', '>=', $thisMonth)
+            ->selectRaw("
+                COUNT(*) as month_orders,
+                SUM(CASE WHEN status IN ('paid', 'completed') THEN total_price ELSE 0 END) as month_revenue,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as today_orders,
+                SUM(CASE WHEN created_at >= ? AND status IN ('paid', 'completed') THEN total_price ELSE 0 END) as today_revenue
+            ", [$today, $today])
+            ->first();
+
         return [
             'today_orders' => (int) ($stats->today_orders ?? 0),
             'today_revenue' => (float) ($stats->today_revenue ?? 0),

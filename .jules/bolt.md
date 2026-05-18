@@ -1,3 +1,3 @@
-## 2025-04-09 - Conditional Aggregation Optimization
-**Learning:** Multiple simple count/sum aggregate queries against the same table using different criteria bounds act as a performance bottleneck by producing unnecessary database round trips.
-**Action:** Consolidate these into a single database hit using conditional aggregation inside a `selectRaw` block (`SUM(CASE WHEN ... THEN value ELSE 0 END)`). Ensure proper parameter binding and test execution time to confirm the impact.
+## 2025-04-12 - Combine Redundant Aggregate Queries
+**Learning:** When generating complex dashboard statistics, executing multiple distinct aggregate queries (e.g. `count()`, `sum()`) on the same table with overlapping date constraints leads to redundant database hits. This is an N+1-like anti-pattern.
+**Action:** Consolidate multiple aggregate queries into a single query using conditional aggregation (e.g., `selectRaw("SUM(CASE WHEN ... THEN ... ELSE 0 END)")`). This reduces database round-trips and is particularly effective for generating time-bound statistics (e.g. comparing "today" vs "this month" in one query).
