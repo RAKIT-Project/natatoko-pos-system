@@ -1,3 +1,3 @@
-## 2024-04-26 - Memoization in Service Layers
-**Learning:** In highly aggregated service classes (like `DashboardService`), multiple public methods are often called consecutively by the controller (`DashboardController`). Without request-scoped memoization, identical large aggregate queries (e.g. `sum(total_price)`) are executed multiple times within the same request lifecycle.
-**Action:** When optimizing performance in controller-heavy views, inspect the service layer for duplicate query executions and introduce private memoized properties to cache the result per request lifecycle, reducing database load.
+## 2026-04-30 - [Request-Scoped Memoization for Aggregates]
+**Learning:** The dashboard controller was executing multiple redundant database aggregation queries for the exact same daily data across different methods. This caused N+1-like performance bloat even when individual queries were single SQL aggregates.
+**Action:** Implement request-scoped memoization caching in the Service layer (using private instance properties) to load target models into memory once, then use Laravel Collection methods (`->sum()`, `->filter()`) on the cached data for subsequent aggregations within the same request lifecycle.
