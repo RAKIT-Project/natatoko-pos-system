@@ -1,3 +1,3 @@
-## 2025-01-01 - Optimize DashboardService BoxOrderStats
-**Learning:** By combining multiple single database queries for the same model with different conditions (like counting, summing for today vs month vs pending) into one single `selectRaw` with conditional aggregations (`CASE WHEN`), we can significantly reduce the query time and database load.
-**Action:** Always look for opportunities to combine multiple count/sum queries on the same table into a single query using conditional aggregations.
+## 2025-04-09 - Conditional Aggregation Optimization
+**Learning:** Multiple simple count/sum aggregate queries against the same table using different criteria bounds act as a performance bottleneck by producing unnecessary database round trips.
+**Action:** Consolidate these into a single database hit using conditional aggregation inside a `selectRaw` block (`SUM(CASE WHEN ... THEN value ELSE 0 END)`). Ensure proper parameter binding and test execution time to confirm the impact.
