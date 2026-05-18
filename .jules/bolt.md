@@ -1,3 +1,3 @@
-## 2025-04-12 - Combine Redundant Aggregate Queries
-**Learning:** When generating complex dashboard statistics, executing multiple distinct aggregate queries (e.g. `count()`, `sum()`) on the same table with overlapping date constraints leads to redundant database hits. This is an N+1-like anti-pattern.
-**Action:** Consolidate multiple aggregate queries into a single query using conditional aggregation (e.g., `selectRaw("SUM(CASE WHEN ... THEN ... ELSE 0 END)")`). This reduces database round-trips and is particularly effective for generating time-bound statistics (e.g. comparing "today" vs "this month" in one query).
+## 2026-04-30 - [Request-Scoped Memoization for Aggregates]
+**Learning:** The dashboard controller was executing multiple redundant database aggregation queries for the exact same daily data across different methods. This caused N+1-like performance bloat even when individual queries were single SQL aggregates.
+**Action:** Implement request-scoped memoization caching in the Service layer (using private instance properties) to load target models into memory once, then use Laravel Collection methods (`->sum()`, `->filter()`) on the cached data for subsequent aggregations within the same request lifecycle.
