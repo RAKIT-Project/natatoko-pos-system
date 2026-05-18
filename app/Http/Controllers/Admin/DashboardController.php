@@ -33,12 +33,12 @@ class DashboardController extends Controller
      */
     public function index(): Response
     {
-        // Get today's shop sessions for sales summary
-        $todaySessions = $this->shopSessionService->getTodaySessions();
-
         // Get daily summary (includes box orders)
         $dailySummary = $this->dashboardService->getDailySummary();
         $dailySalesTotal = $dailySummary['total_revenue'];
+
+        // ⚡ Bolt: Get today's shop sessions for sales summary directly from summary to prevent duplicate query
+        $todaySessions = $dailySummary['sessions'];
 
         // Get pending box orders
         $pendingBoxOrders = $this->boxOrderService->getPendingOrders();

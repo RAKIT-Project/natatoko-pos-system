@@ -1,3 +1,3 @@
-## 2025-04-27 - [Optimize Dashboard Aggregations]
-**Learning:** Multiple consecutive database aggregate queries (e.g. `sum()`, `count()`) on the same table with overlapping `WHERE` clauses (like today vs this month, or yesterday vs today) cause unnecessary database roundtrips and query overhead, which scales poorly.
-**Action:** Use conditional aggregation (`selectRaw("SUM(CASE WHEN ... THEN 1 ELSE 0 END)")`) to combine multiple separate aggregate queries into a single query for a significant performance boost (measured ~6x faster locally), while preserving existing base conditions to leverage indexes.
+## 2026-04-30 - [Request-Scoped Memoization for Aggregates]
+**Learning:** The dashboard controller was executing multiple redundant database aggregation queries for the exact same daily data across different methods. This caused N+1-like performance bloat even when individual queries were single SQL aggregates.
+**Action:** Implement request-scoped memoization caching in the Service layer (using private instance properties) to load target models into memory once, then use Laravel Collection methods (`->sum()`, `->filter()`) on the cached data for subsequent aggregations within the same request lifecycle.
